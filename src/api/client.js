@@ -1,4 +1,4 @@
-import { sanitizeInternalPath, isAuthRoute, buildLoginUrl, DEFAULT_AUTH_LANDING } from '@/lib/authReturnTo';
+import { sanitizeInternalPath, isAuthRoute, buildLoginUrl } from '@/lib/authReturnTo';
 import { configureOffline, entityList, entityGet, entityWrite, functionCall, authMe } from '@/offline/core';
 import { configureSync } from '@/offline/sync';
 import { wipe as wipeOfflineData } from '@/offline/idb';
@@ -107,29 +107,16 @@ export const client = {
       }
     },
 
-    register: async ({ email, password, full_name, role, active_shop_role }) => {
-      return request('/api/auth/register', {
+    // Creates the account and signs it in (the server returns a token; there is no email verification).
+    register: async ({ email, password, full_name }) => {
+      const data = await request('/api/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ email, password, full_name, role, active_shop_role })
+        body: JSON.stringify({ email, password, full_name })
       });
-    },
-
-    verifyOtp: async ({ email, otpCode }) => {
-      const data = await request('/api/auth/verify-otp', {
-        method: 'POST',
-        body: JSON.stringify({ email, otpCode })
-      });
-      if (data.access_token || data.token) {
-        setToken(data.access_token || data.token);
+      if (data.token || data.access_token) {
+        setToken(data.token || data.access_token);
       }
-      return data;
-    },
-
-    resendOtp: async (email) => {
-      return request('/api/auth/resend-otp', {
-        method: 'POST',
-        body: JSON.stringify({ email })
-      });
+      return data.user;
     },
 
     resetPasswordRequest: async (email) => {
@@ -146,13 +133,6 @@ export const client = {
       });
     },
 
-    resetPassword: async ({ resetToken, newPassword }) => {
-      return request('/api/auth/reset-password', {
-        method: 'POST',
-        body: JSON.stringify({ resetToken, newPassword })
-      });
-    },
-
     loginViaEmailPassword: async (email, password) => {
       const data = await request('/api/auth/login', {
         method: 'POST',
@@ -162,11 +142,6 @@ export const client = {
         setToken(data.token || data.access_token);
       }
       return data.user;
-    },
-
-    loginWithProvider: (provider, returnTo = DEFAULT_AUTH_LANDING) => {
-      const dest = buildLoginUrl(returnTo);
-      window.location.href = dest;
     },
 
     // Signing out removes the shop's data from this device (shared computers).

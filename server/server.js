@@ -273,63 +273,6 @@ app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
   }
 });
 
-// In-memory OTP storage for registration / password resets
-const otpMap = new Map();
-
-app.post('/api/auth/verify-otp', rateLimitAuth, async (req, res) => {
-  try {
-    const { email, otpCode } = req.body;
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    const cleanCode = String(otpCode || '').trim();
-
-    if (!cleanEmail || !cleanCode) {
-      return res.status(400).json({ error: 'Email and OTP code are required' });
-    }
-
-    const storedOtp = otpMap.get(cleanEmail);
-    if (!storedOtp || storedOtp.otp !== cleanCode || Date.now() > storedOtp.exp) {
-      return res.status(400).json({ error: 'Invalid or expired OTP code' });
-    }
-    otpMap.delete(cleanEmail);
-
-    const userRes = await db.query('SELECT * FROM _auth_users WHERE email = $1', [cleanEmail]);
-    const userRow = userRes.rows[0];
-    if (!userRow) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const token = jwt.sign(
-      { id: userRow.id, email: userRow.email, role: userRow.role, active_shop_role: userRow.active_shop_role },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-    return res.json({
-      success: true,
-      access_token: token,
-      token,
-      user: {
-        id: userRow.id,
-        email: userRow.email,
-        full_name: userRow.full_name,
-        role: userRow.role,
-        active_shop_role: userRow.active_shop_role,
-        onboarding_completed: Boolean(userRow.onboarding_completed)
-      }
-    });
-  } catch (error) {
-    return res.status(500).json({ error: error.message });
-  }
-});
-
-app.post('/api/auth/resend-otp', rateLimitAuth, (req, res) => {
-  const { email } = req.body;
-  if (!email) return res.status(400).json({ error: 'Email required' });
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  otpMap.set(String(email).trim().toLowerCase(), { otp, exp: Date.now() + 10 * 60 * 1000 });
-  console.log(`[AUTH] Resent OTP for ${email}: ${otp}`);
-  return res.json({ success: true, message: 'OTP sent' });
-});
-
 // There is no email service, so passwords are reset by people, never by a token sent back to the browser:
 // staff → their shop admin (Admin Control → Reset password); shop owners → the platform owner.
 app.post('/api/auth/reset-password-request', rateLimitAuth, (req, res) => {
@@ -358,26 +301,6 @@ app.post('/api/auth/change-password', rateLimitAuth, async (req, res) => {
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }
-});
-
-app.post('/api/auth/reset-password', rateLimitAuth, async (req, res) => {
-  const { resetToken, newPassword } = req.body;
-  if (!resetToken || !newPassword) return res.status(400).json({ error: 'Reset token and new password are required' });
-  const item = otpMap.get(resetToken);
-  if (!item || Date.now() > item.exp) {
-    return res.status(400).json({ error: 'Invalid or expired reset token' });
-  }
-  const email = item.email;
-  if (email) {
-    const password_hash = bcrypt.hashSync(newPassword, 10);
-    await db.query('UPDATE _auth_users SET password_hash = $1, updated_at = $2 WHERE email = $3', [
-      password_hash,
-      new Date().toISOString(),
-      email
-    ]);
-    otpMap.delete(resetToken);
-  }
-  return res.json({ success: true, message: 'Password updated successfully' });
 });
 
 // App public settings stub for backward compatibility
