@@ -1,7 +1,7 @@
 {
   "name": "JewelX",
   "short_name": "JewelX",
-  "description": "Enterprise Jewellery Store ERP, Multi-Tenant Billing & Inventory Management System",
+  "description": "JewelX: billing, stock, customers and accounts for jewellery shops. Works offline.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -9,7 +9,11 @@
   "orientation": "any",
   "background_color": "#ffffff",
   "theme_color": "#0f172a",
-  "categories": ["business", "finance", "productivity"],
+  "categories": [
+    "business",
+    "finance",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "/icons/icon-192x192.png",
@@ -33,6 +37,30 @@
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New bill",
+      "short_name": "New bill",
+      "url": "/billing",
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Offline changes",
+      "short_name": "Sync",
+      "url": "/sync",
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

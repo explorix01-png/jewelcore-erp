@@ -485,9 +485,11 @@ export function invoiceBody({ bill, items, shop, customer }, opts = {}) {
 
   <div class="frame">
     <div class="title-row">
-      <div class="title">${isGst ? "TAX INVOICE" : "INVOICE"}</div>
+      <div class="title">${bill.status === "provisional" ? "PROVISIONAL BILL" : isGst ? "TAX INVOICE" : "INVOICE"}</div>
       <div class="doc">No. : ${esc(bill.bill_number)}<br>Date : ${esc(dateStr)}</div>
     </div>
+    ${bill.status === "provisional" ? `<div style="border:1px dashed #b45309;color:#92400e;padding:4px 8px;margin:4px 0;font-size:11px;text-align:center">
+      Made offline. Not a tax invoice: the GST invoice number is assigned when this bill syncs with the server.</div>` : ""}
     <div class="party">${sellerBlock(shop)}${customerBlock(bill, customer)}</div>
     ${itemsSection(items, figures, isA5)}
     <div class="bottom">

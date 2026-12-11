@@ -1,5 +1,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { api } from "@/api/client";
+import { startSync } from '@/offline/sync';
+import { warmUp } from '@/offline/warmup';
 
 const AuthContext = createContext();
 
@@ -59,10 +61,14 @@ export const AuthProvider = ({ children }) => {
       setIsLoadingAuth(false);
       setAuthChecked(true);
       setAuthError(null);
+      // Offline support: send queued changes, then copy the shop's data to this device.
+      startSync();
+      warmUp(api).catch(() => {});
     } catch (error) {
       console.error('User auth check failed:', error);
-      // Immediately clear invalid/expired token so app never enters a retry loop
-      api.auth.setToken(null);
+      // Only a refused token signs the user out. No connection (and no cached session) just shows the login page
+      // without destroying the token, so the next start with internet — or with a cached session — works again.
+      if (error.status === 401 || error.status === 403) api.auth.setToken(null);
       setUser(null);
       setSession(null);
       setIsAuthenticated(false);

@@ -154,9 +154,10 @@ export function createEntityService(queryRunner = db.query, isTx = false, tenant
         if (s.field === 'id' || s.field === 'created_date' || s.field === 'updated_date') {
           sql += ` ORDER BY ${s.field} ${s.direction}`;
         } else if (NUMERIC_FIELDS.has(s.field)) {
-          sql += ` ORDER BY (data->>'${s.field}')::numeric ${s.direction} NULLS LAST`;
+          // created_date breaks ties so the order is stable (and matches the offline engine, src/offline/localQuery.js)
+          sql += ` ORDER BY (data->>'${s.field}')::numeric ${s.direction} NULLS LAST, created_date DESC`;
         } else {
-          sql += ` ORDER BY (data->>'${s.field}') ${s.direction} NULLS LAST`;
+          sql += ` ORDER BY (data->>'${s.field}') ${s.direction} NULLS LAST, created_date DESC`;
         }
       }
       if (limit && Number(limit) > 0) {

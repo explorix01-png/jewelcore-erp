@@ -1,53 +1,95 @@
-import React from "react";
-import { WifiOff, RotateCcw } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { WifiOff, RotateCcw, CloudUpload, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { useSyncQueue } from "@/hooks/useSyncQueue";
+import { QUEUE_EVENT } from "@/offline/queue";
 
+/** Top-of-page status: offline work, changes waiting to sync, and changes the server refused. */
 export function OfflineStatusBanner() {
   const { isFullyConnected, isOnline, checking, checkConnection } = useOnlineStatus();
+  const { pending, failed } = useSyncQueue();
+  const [notice, setNotice] = useState(null);
 
-  if (isFullyConnected) return null;
+  // Brief confirmation each time something is saved on the device instead of the server.
+  useEffect(() => {
+    let timer;
+    const onQueued = (e) => {
+      if (!e.detail?.queued) return;
+      setNotice(`${e.detail.queued} saved on this device. It will sync automatically when the internet is back.`);
+      clearTimeout(timer);
+      timer = setTimeout(() => setNotice(null), 5000);
+    };
+    window.addEventListener(QUEUE_EVENT, onQueued);
+    return () => { window.removeEventListener(QUEUE_EVENT, onQueued); clearTimeout(timer); };
+  }, []);
 
-  return (
-    <div
-      role="alert"
-      className="bg-amber-600 text-white px-4 py-2 text-xs font-medium shadow-md transition-all animate-in slide-in-from-top duration-300"
-    >
-      <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-            <WifiOff className="w-3.5 h-3.5" />
+  if (failed > 0) {
+    return (
+      <div role="alert" className="bg-red-600 text-white px-4 py-2 text-xs font-medium shadow-md">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span className="flex items-center gap-2"><AlertTriangle className="w-4 h-4" />
+            {failed} offline change{failed === 1 ? "" : "s"} could not be saved on the server and need{failed === 1 ? "s" : ""} your attention.
+          </span>
+          <Link to="/sync" className="px-3 py-1 rounded bg-white/20 hover:bg-white/30 font-semibold">Review</Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isFullyConnected) {
+    return (
+      <div role="status" className="bg-amber-600 text-white px-4 py-2 text-xs font-medium shadow-md">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+          <div className="flex items-center gap-2">
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span>
+              <strong>{!isOnline ? "Offline" : "Server unreachable"}</strong>
+              <span className="mx-1.5 opacity-70">·</span>
+              You can keep working. Bills are saved as provisional and get their invoice number when synced.
+              {pending > 0 && <> <strong>{pending}</strong> change{pending === 1 ? "" : "s"} waiting.</>}
+            </span>
           </div>
-          <div>
-            <span className="font-bold">
-              {!isOnline ? "No Internet Connection" : "Backend Server Unreachable"}
-            </span>
-            <span className="hidden sm:inline mx-1.5 opacity-70">|</span>
-            <span className="opacity-90 block sm:inline">
-              Financial Safety Lock Active. POS billing, inventory deduction, and purchases require a live database connection to prevent duplicate invoices.
-            </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {pending > 0 && <Link to="/sync" className="px-3 py-1 rounded bg-white/20 hover:bg-white/30 font-semibold">View</Link>}
+            <button onClick={checkConnection} disabled={checking} className="inline-flex items-center gap-1 px-3 py-1 rounded bg-white/20 hover:bg-white/30 font-semibold disabled:opacity-50">
+              <RotateCcw className={`w-3 h-3 ${checking ? "animate-spin" : ""}`} /> {checking ? "Checking…" : "Retry"}
+            </button>
           </div>
         </div>
-
-        <button
-          onClick={checkConnection}
-          disabled={checking}
-          className="inline-flex items-center gap-1 px-3 py-1 rounded bg-white/20 hover:bg-white/30 text-white font-semibold transition-colors shrink-0 disabled:opacity-50"
-        >
-          <RotateCcw className={`w-3 h-3 ${checking ? "animate-spin" : ""}`} />
-          <span>{checking ? "Checking..." : "Retry Connection"}</span>
-        </button>
       </div>
-    </div>
-  );
+    );
+  }
+
+  if (pending > 0) {
+    return (
+      <div role="status" className="bg-sky-600 text-white px-4 py-1.5 text-xs font-medium">
+        <div className="max-w-7xl mx-auto flex items-center justify-center gap-2">
+          <CloudUpload className="w-4 h-4 animate-pulse" /> Syncing {pending} offline change{pending === 1 ? "" : "s"}…
+        </div>
+      </div>
+    );
+  }
+
+  if (notice) {
+    return (
+      <div role="status" className="bg-emerald-600 text-white px-4 py-1.5 text-xs font-medium">
+        <div className="max-w-7xl mx-auto flex items-center justify-center gap-2"><CheckCircle2 className="w-4 h-4" /> {notice}</div>
+      </div>
+    );
+  }
+  return null;
 }
 
 export function ConnectionIndicator() {
   const { isFullyConnected, checking, checkConnection } = useOnlineStatus();
+  const { pending, failed } = useSyncQueue();
+  const waiting = pending + failed;
 
   return (
     <button
       onClick={checkConnection}
-      title={isFullyConnected ? "Live PostgreSQL Backend Connected" : "Connection Offline / Unreachable — Click to retry"}
+      title={isFullyConnected ? "Online" : "Offline — changes are saved on this device. Click to check again."}
       className="hidden md:inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors hover:bg-muted/50"
     >
       <span className="relative flex h-2 w-2">
@@ -57,11 +99,12 @@ export function ConnectionIndicator() {
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
           </>
         ) : (
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
         )}
       </span>
-      <span className={`font-mono text-[10px] ${isFullyConnected ? "text-emerald-700" : "text-red-700 font-bold"}`}>
-        {checking ? "Probing..." : isFullyConnected ? "Online" : "Offline"}
+      <span className={`font-mono text-[10px] ${isFullyConnected ? "text-emerald-700" : "text-amber-700 font-bold"}`}>
+        {checking ? "Checking…" : isFullyConnected ? "Online" : "Offline"}
+        {waiting > 0 && ` · ${waiting} to sync`}
       </span>
     </button>
   );

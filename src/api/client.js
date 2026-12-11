@@ -1,4 +1,7 @@
 import { sanitizeInternalPath, isAuthRoute, buildLoginUrl, DEFAULT_AUTH_LANDING } from '@/lib/authReturnTo';
+import { configureOffline, entityList, entityGet, entityWrite, functionCall, authMe } from '@/offline/core';
+import { configureSync } from '@/offline/sync';
+import { wipe as wipeOfflineData } from '@/offline/idb';
 
 // JewelX API client: REST calls to the JewelX Express server (same origin).
 
@@ -38,17 +41,9 @@ const setActiveShopId = (shopId) => {
   }
 };
 
-const request = async (url, options = {}) => {
-  const method = (options.method || 'GET').toUpperCase();
-  // Financial Safety Lock: Reject mutating requests when offline to prevent duplicate transactions and data corruption
-  if (typeof navigator !== 'undefined' && !navigator.onLine && method !== 'GET') {
-    const err = new Error('Financial Safety Lock Active: Cannot execute transaction while offline. Live database connection required to prevent duplicate invoices.');
-    err.status = 503;
-    err.isOffline = true;
-    err.response = { status: 503, data: { error: err.message, financial_safety_lock: true } };
-    throw err;
-  }
+const REQUEST_TIMEOUT_MS = 25000;
 
+const request = async (url, options = {}) => {
   const token = getToken();
   const activeShopId = getActiveShopId();
   const headers = {
@@ -58,7 +53,18 @@ const request = async (url, options = {}) => {
     ...(options.headers || {})
   };
 
-  const res = await fetch(url, { ...options, headers });
+  // A hanging request on a bad connection counts as "no connection" (AbortError), so offline handling takes over.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(url, { ...options, headers, signal: controller.signal });
+  } catch (networkErr) {
+    networkErr.isNetworkError = true;
+    throw networkErr;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
     let errorData = {};
     try {
@@ -89,7 +95,7 @@ export const client = {
       const token = getToken();
       if (!token) throw { status: 401, message: 'Unauthenticated' };
       try {
-        return await request('/api/auth/me');
+        return await authMe(() => request('/api/auth/me'));
       } catch (err) {
         // Stale or invalid token: clean it up immediately to stop repeated 401 calls
         if (err.status === 401 || err.status === 403) {
@@ -161,9 +167,11 @@ export const client = {
       window.location.href = dest;
     },
 
-    logout: (redirectUrl = '/login') => {
+    // Signing out removes the shop's data from this device (shared computers).
+    logout: async (redirectUrl = '/login') => {
       setToken(null);
       setActiveShopId(null);
+      await wipeOfflineData().catch(() => {});
       if (typeof window !== 'undefined') {
         const safe = sanitizeInternalPath(redirectUrl, '/login');
         window.location.href = isAuthRoute(safe) ? '/login' : safe;
@@ -203,54 +211,43 @@ export const client = {
 
   entities: new Proxy({}, {
     get(target, entityName) {
+      const base = `/api/entities/${entityName}`;
+      const send = (url, method, body, key) => request(url, {
+        method,
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(key ? { headers: { 'x-idempotency-key': key } } : {}),
+      });
       return {
         list: async (sort = '-created_date', limit = 100) => {
           const params = new URLSearchParams();
           if (sort) params.set('sort', sort);
           if (limit) params.set('limit', limit);
-          return request(`/api/entities/${entityName}?${params.toString()}`);
+          return entityList(entityName, {}, sort, limit, () => request(`${base}?${params.toString()}`));
         },
 
         filter: async (query = {}, sort = '-created_date', limit = 100) => {
-          return request(`/api/entities/${entityName}/filter`, {
-            method: 'POST',
-            body: JSON.stringify({ query, sort, limit })
-          });
+          return entityList(entityName, query, sort, limit, () => send(`${base}/filter`, 'POST', { query, sort, limit }));
         },
 
-        get: async (id) => {
-          return request(`/api/entities/${entityName}/${id}`);
-        },
+        get: async (id) => entityGet(entityName, id, () => request(`${base}/${id}`)),
 
-        create: async (data) => {
-          return request(`/api/entities/${entityName}`, {
-            method: 'POST',
-            body: JSON.stringify(data)
-          });
-        },
+        create: async (data) => entityWrite(entityName, 'POST', null, data, (body, key) => send(base, 'POST', body, key)),
 
-        update: async (id, data) => {
-          return request(`/api/entities/${entityName}/${id}`, {
-            method: 'PUT',
-            body: JSON.stringify(data)
-          });
-        },
+        update: async (id, data) => entityWrite(entityName, 'PUT', id, data, (body, key) => send(`${base}/${id}`, 'PUT', body, key)),
 
-        delete: async (id) => {
-          return request(`/api/entities/${entityName}/${id}`, {
-            method: 'DELETE'
-          });
-        }
+        delete: async (id) => entityWrite(entityName, 'DELETE', id, undefined, (_body, key) => send(`${base}/${id}`, 'DELETE', undefined, key)),
       };
     }
   }),
 
   functions: {
+    // Reads come from the device when offline; allowed writes are queued and synced (src/offline/policy.js).
     invoke: async (functionName, payload = {}) => {
-      const data = await request(`/api/functions/${functionName}`, {
+      const data = await functionCall(functionName, payload, (key) => request(`/api/functions/${functionName}`, {
         method: 'POST',
-        body: JSON.stringify(payload)
-      });
+        body: JSON.stringify(payload),
+        ...(key ? { headers: { 'x-idempotency-key': key } } : {}),
+      }));
       return { data };
     }
   },
@@ -289,6 +286,9 @@ export const client = {
     }
   }
 };
+
+configureOffline({ request, getActiveShopId, getToken });
+configureSync({ getToken });
 
 export const api = client;
 export default client;

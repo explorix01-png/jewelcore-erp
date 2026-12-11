@@ -1,5 +1,6 @@
 import { Suspense, lazy } from "react";
 import { Toaster } from "@/components/ui/toaster"
+import UpdatePrompt from "@/components/UpdatePrompt";
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation } from 'react-router-dom';
@@ -35,6 +36,7 @@ const AdminControl = lazy(() => import("@/pages/AdminControl"));
 const DataManagement = lazy(() => import("@/pages/DataManagement"));
 const Onboarding = lazy(() => import("@/pages/Onboarding"));
 const Account = lazy(() => import("@/pages/Account"));
+const SyncQueue = lazy(() => import("@/pages/SyncQueue"));
 const WorkflowGuide = lazy(() => import("@/pages/WorkflowGuide"));
 // Add page imports here
 
@@ -111,6 +113,7 @@ const AuthenticatedApp = () => {
           <Route path="/data" element={<DataManagement />} />
           <Route path="/workflow" element={<WorkflowGuide />} />
           <Route path="/account" element={<Account />} />
+          <Route path="/sync" element={<SyncQueue />} />
         </Route>
       </Route>
       <Route path="*" element={<PageNotFound />} />
@@ -131,6 +134,7 @@ function App() {
             <AuthenticatedApp />
           </Router>
           <Toaster />
+        <UpdatePrompt />
         </I18nProvider>
       </QueryClientProvider>
     </AuthProvider>
