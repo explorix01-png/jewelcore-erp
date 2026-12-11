@@ -7,12 +7,11 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import dotenv from 'dotenv';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { db } from './db/database.js';
 import { initSchema, ENTITY_TABLES } from './db/schema.js';
 import { entityService } from './db/entityService.js';
-import { getUserFromRequest } from './shared/createClient.js';
 import { requestLogger } from './middleware/requestLogger.js';
 
 dotenv.config();
@@ -78,11 +77,11 @@ const upload = multer({
   storage,
   limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const allowedExts = /\.(jpg|jpeg|png|webp|gif|svg|pdf|csv|xlsx|xls|txt|json)$/i;
+    const allowedExts = /\.(jpg|jpeg|png|webp|gif|pdf|csv|xlsx|xls|txt|json)$/i;
     if (allowedExts.test(file.originalname)) {
       cb(null, true);
     } else {
-      cb(new Error('Unsupported file type. Allowed: JPG, PNG, WEBP, GIF, SVG, PDF, CSV, XLSX, XLS, TXT, JSON.'));
+      cb(new Error('Unsupported file type. Allowed: JPG, PNG, WEBP, GIF, PDF, CSV, XLSX, XLS, TXT, JSON.'));
     }
   }
 });
@@ -200,11 +199,15 @@ app.use(async (req, res, next) => {
 // HEALTH ENDPOINT (with database diagnostics)
 // -------------------------------------------------------------
 
+// Set once the schema/migrations have run; until then the app reports itself as starting.
+let schemaReady = false;
+
 app.get('/api/health', async (req, res) => {
   const dbHealth = await db.checkHealth();
-  const statusCode = dbHealth.ok ? 200 : 503;
-  return res.status(statusCode).json({
-    ok: dbHealth.ok,
+  const ok = dbHealth.ok && schemaReady;
+  return res.status(ok ? 200 : 503).json({
+    ok,
+    starting: !schemaReady,
     version: '1.0.0',
     database: dbHealth,
     time: new Date().toISOString()
@@ -222,6 +225,9 @@ app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
       return res.status(400).json({ error: 'Email and password required' });
     }
     const cleanEmail = String(email).trim().toLowerCase();
+    if (String(password).length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
 
     const existingRes = await db.query('SELECT id FROM _auth_users WHERE email = $1', [cleanEmail]);
     if (existingRes.rows.length > 0) {
@@ -232,11 +238,12 @@ app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
     const password_hash = bcrypt.hashSync(password, 10);
     const now = new Date().toISOString();
 
-    // First user becomes super admin
+    // The first account on a fresh database is the platform owner (super admin).
+    // Roles are never taken from the request: everyone else signs up as a normal user.
     const countRes = await db.query('SELECT COUNT(*) as count FROM _auth_users');
     const isFirstUser = parseInt(countRes.rows[0]?.count || '0', 10) === 0;
-    const role = req.body.role || (isFirstUser ? 'admin' : 'user');
-    const active_shop_role = req.body.active_shop_role || (role === 'admin' ? 'admin' : (isFirstUser ? 'admin' : 'staff'));
+    const role = isFirstUser ? 'admin' : 'user';
+    const active_shop_role = isFirstUser ? 'admin' : 'staff';
 
     await db.query(`
       INSERT INTO _auth_users (id, email, password_hash, full_name, role, active_shop_role, onboarding_completed, created_at, updated_at)
@@ -321,14 +328,34 @@ app.post('/api/auth/resend-otp', rateLimitAuth, (req, res) => {
   return res.json({ success: true, message: 'OTP sent' });
 });
 
+// There is no email service, so passwords are reset by people, never by a token sent back to the browser:
+// staff → their shop admin (Admin Control → Reset password); shop owners → the platform owner.
 app.post('/api/auth/reset-password-request', rateLimitAuth, (req, res) => {
-  const { email } = req.body;
-  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
   if (!cleanEmail) return res.status(400).json({ error: 'Email required' });
-  const resetToken = crypto.randomUUID();
-  otpMap.set(resetToken, { email: cleanEmail, exp: Date.now() + 60 * 60 * 1000 });
-  console.log(`[AUTH] Password reset requested for ${cleanEmail}. Token: ${resetToken}`);
-  return res.json({ success: true, message: 'If an account exists, a reset link was generated', token: resetToken });
+  return res.json({
+    success: true,
+    admin_reset_required: true,
+    message: 'Ask your shop admin to reset your password from Admin Control. Shop owners: contact JewelX support.'
+  });
+});
+
+// Signed-in user changes their own password.
+app.post('/api/auth/change-password', rateLimitAuth, async (req, res) => {
+  if (!req._user) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    const current = String(req.body?.current_password || '');
+    const next = String(req.body?.new_password || '');
+    if (next.length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters' });
+    const row = (await db.query('SELECT password_hash FROM _auth_users WHERE id = $1', [req._user.id])).rows[0];
+    if (!row?.password_hash || !bcrypt.compareSync(current, row.password_hash)) {
+      return res.status(400).json({ error: 'Current password is incorrect' });
+    }
+    await db.query('UPDATE _auth_users SET password_hash = $1, updated_at = $2 WHERE id = $3', [bcrypt.hashSync(next, 10), new Date().toISOString(), req._user.id]);
+    return res.json({ success: true });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 app.post('/api/auth/reset-password', rateLimitAuth, async (req, res) => {
@@ -372,9 +399,9 @@ app.post('/api/auth/login', rateLimitAuth, async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    if (userRow.password_hash) {
-      const match = bcrypt.compareSync(password, userRow.password_hash);
-      if (!match) return res.status(401).json({ error: 'Invalid email or password' });
+    // An account without a password (never set) can never be logged into.
+    if (!userRow.password_hash || !bcrypt.compareSync(String(password), userRow.password_hash)) {
+      return res.status(401).json({ error: 'Invalid email or password' });
     }
 
     const token = jwt.sign(
@@ -500,7 +527,9 @@ app.post('/api/auth/switch-shop', async (req, res) => {
 // FILE UPLOAD ENDPOINT
 // -------------------------------------------------------------
 
-app.post('/api/upload', upload.single('file'), (req, res) => {
+const requireUser = (req, res, next) => (req._user ? next() : res.status(401).json({ error: 'Unauthorized' }));
+
+app.post('/api/upload', requireUser, upload.single('file'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No file uploaded' });
   }
@@ -518,20 +547,47 @@ app.get('/api/apps/public/prod/public-settings/by-id/:id', (req, res) => {
 // -------------------------------------------------------------
 
 // Entity authentication & multi-tenant isolation middleware
+// Only the app's own entity tables are reachable; internal tables (_auth_users, _migrations) never are.
+const API_ENTITIES = new Set(ENTITY_TABLES);
+const isPlatformAdmin = (req) => req._user?.role === 'admin';
+const shopRole = (req) => req._user?.active_shop_role || req._user?.role;
+// Fields of the User record that only the platform owner may change.
+const PROTECTED_USER_FIELDS = ['id', 'email', 'role', 'active_shop_role'];
+
 const requireEntityAuth = (req, res, next) => {
   if (!req._user) {
     return res.status(401).json({ error: 'Unauthorized: Authentication required' });
   }
   const { entity } = req.params;
-  const isGlobal = entity === 'User' || entity === '_auth_users';
+  if (!API_ENTITIES.has(entity)) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  const isGlobal = entity === 'User';
   if (!isGlobal && !req._tenantId) {
     return res.status(403).json({ error: 'Forbidden: Active shop/tenant context required for tenant-scoped operations' });
   }
   next();
 };
 
+// User records: everyone may read/update their own (minus role fields); only the platform owner may touch others.
+function userRecordGuard(req, res, next) {
+  if (req.params.entity !== 'User' || isPlatformAdmin(req)) return next();
+  const method = req.method;
+  if (method === 'GET') return next(); // list/get are narrowed to the caller inside the handlers
+  if (method === 'PUT' && req.params.id === req._user.id) {
+    if (PROTECTED_USER_FIELDS.some((f) => req.body && Object.prototype.hasOwnProperty.call(req.body, f))) {
+      return res.status(403).json({ error: 'Forbidden: role and email can only be changed by an administrator' });
+    }
+    return next();
+  }
+  return res.status(403).json({ error: 'Forbidden: you can only change your own profile' });
+}
+
+// Query errors from bad field names come back as 400, everything else as 500.
+const entityError = (res, error) => res.status(error.status || 500).json({ error: error.message });
+
 function getScopedService(req, entity) {
-  const isGlobal = entity === 'User' || entity === '_auth_users';
+  const isGlobal = entity === 'User';
   if (isGlobal) {
     return entityService;
   }
@@ -541,7 +597,7 @@ function getScopedService(req, entity) {
   return entityService.forTenant(req._tenantId);
 }
 
-app.get('/api/entities/:entity', requireEntityAuth, async (req, res) => {
+app.get('/api/entities/:entity', requireEntityAuth, userRecordGuard, async (req, res) => {
   try {
     const { entity } = req.params;
     const { sort = '-created_date', limit = 100 } = req.query;
@@ -553,11 +609,11 @@ app.get('/api/entities/:entity', requireEntityAuth, async (req, res) => {
     const list = await svc.list(entity, sort, Number(limit));
     return res.json(list);
   } catch (error) {
-    return res.status(500).json({ error: error.message });
+    return entityError(res, error);
   }
 });
 
-app.post('/api/entities/:entity/filter', requireEntityAuth, async (req, res) => {
+app.post('/api/entities/:entity/filter', requireEntityAuth, userRecordGuard, async (req, res) => {
   try {
     const { entity } = req.params;
     const { query = {}, sort = '-created_date', limit = 100 } = req.body;
@@ -569,11 +625,11 @@ app.post('/api/entities/:entity/filter', requireEntityAuth, async (req, res) => 
     const list = await svc.filter(entity, query, sort, Number(limit));
     return res.json(list);
   } catch (error) {
-    return res.status(500).json({ error: error.message });
+    return entityError(res, error);
   }
 });
 
-app.get('/api/entities/:entity/:id', requireEntityAuth, async (req, res) => {
+app.get('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, async (req, res) => {
   try {
     const { entity, id } = req.params;
     if (entity === 'User' && req._user.role !== 'admin' && id !== req._user.id) {
@@ -588,7 +644,7 @@ app.get('/api/entities/:entity/:id', requireEntityAuth, async (req, res) => {
   }
 });
 
-app.post('/api/entities/:entity', requireEntityAuth, async (req, res) => {
+app.post('/api/entities/:entity', requireEntityAuth, userRecordGuard, async (req, res) => {
   try {
     const { entity } = req.params;
     const userRole = req._user.active_shop_role || req._user.role;
@@ -603,7 +659,7 @@ app.post('/api/entities/:entity', requireEntityAuth, async (req, res) => {
   }
 });
 
-app.put('/api/entities/:entity/:id', requireEntityAuth, async (req, res) => {
+app.put('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, async (req, res) => {
   try {
     const { entity, id } = req.params;
     const userRole = req._user.active_shop_role || req._user.role;
@@ -625,7 +681,7 @@ app.put('/api/entities/:entity/:id', requireEntityAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/entities/:entity/:id', requireEntityAuth, async (req, res) => {
+app.delete('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, async (req, res) => {
   try {
     const { entity, id } = req.params;
     const userRole = req._user.active_shop_role || req._user.role;
@@ -647,9 +703,15 @@ app.delete('/api/entities/:entity/:id', requireEntityAuth, async (req, res) => {
   }
 });
 
-app.post('/api/entities/:entity/bulk-create', requireEntityAuth, async (req, res) => {
+app.post('/api/entities/:entity/bulk-create', requireEntityAuth, userRecordGuard, async (req, res) => {
   try {
     const { entity } = req.params;
+    if (['ShopSettings', 'ShopMembership', 'User', 'Bill'].includes(entity)) {
+      return res.status(403).json({ error: `Permission denied: ${entity} cannot be bulk-created` });
+    }
+    if (shopRole(req) !== 'admin') {
+      return res.status(403).json({ error: 'Permission denied: only administrators can bulk-create records' });
+    }
     const items = Array.isArray(req.body) ? req.body : req.body.items || [];
     const svc = getScopedService(req, entity);
     const created = await svc.bulkCreate(entity, items);
@@ -659,7 +721,7 @@ app.post('/api/entities/:entity/bulk-create', requireEntityAuth, async (req, res
   }
 });
 
-app.post('/api/entities/:entity/delete-many', requireEntityAuth, async (req, res) => {
+app.post('/api/entities/:entity/delete-many', requireEntityAuth, userRecordGuard, async (req, res) => {
   try {
     const { entity } = req.params;
     const userRole = req._user.active_shop_role || req._user.role;
@@ -673,7 +735,7 @@ app.post('/api/entities/:entity/delete-many', requireEntityAuth, async (req, res
     await svc.deleteMany(entity, req.body.query || req.body);
     return res.json({ success: true });
   } catch (error) {
-    return res.status(500).json({ error: error.message });
+    return entityError(res, error);
   }
 });
 
@@ -693,7 +755,9 @@ app.post('/api/functions/:name', async (req, res) => {
       if (!fs.existsSync(funcPath)) {
         return res.status(404).json({ error: `Function ${functionName} not found` });
       }
-      const mod = await import(`file:///${funcPath.replace(/\\/g, '/')}`);
+      // pathToFileURL keeps the module URL identical to the one Node already loaded (spaces → %20),
+      // so functions share this process's database pool instead of opening a second one.
+      const mod = await import(pathToFileURL(funcPath).href);
       handler = mod.default;
       functionHandlers.set(functionName, handler);
     }
@@ -731,7 +795,7 @@ app.get('/api/public/bill/:token', async (req, res) => {
     const { token } = req.params;
     let handler = functionHandlers.get('getPublicBill');
     if (!handler) {
-      const mod = await import(`file:///${path.join(__dirname, 'functions', 'getPublicBill.js').replace(/\\/g, '/')}`);
+      const mod = await import(pathToFileURL(path.join(__dirname, 'functions', 'getPublicBill.js')).href);
       handler = mod.default;
       functionHandlers.set('getPublicBill', handler);
     }
@@ -766,6 +830,7 @@ if (fs.existsSync(distDir)) {
 const server = app.listen(PORT, '0.0.0.0', async () => {
   try {
     await initSchema();
+    schemaReady = true;
     if (!isProduction) {
       try {
         const { seedLocalAdmin } = await import('./db/seedAdmin.js');

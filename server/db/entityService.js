@@ -14,11 +14,30 @@ const NUMERIC_FIELDS = new Set([
   'purity', 'stone_amount', 'total_weight', 'item_price'
 ]);
 
+// Field and table names are written into SQL, so they must be plain identifiers (values always go as parameters).
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+
+function badQuery(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
+function safeField(name) {
+  if (typeof name !== 'string' || !IDENTIFIER.test(name)) throw badQuery(`Invalid field name: ${String(name).slice(0, 40)}`);
+  return name;
+}
+
+function safeTable(name) {
+  if (typeof name !== 'string' || !IDENTIFIER.test(name)) throw badQuery('Invalid entity name');
+  return name;
+}
+
 function parseSort(sort) {
   if (!sort || typeof sort !== 'string') return null;
   const desc = sort.startsWith('-');
   const field = desc ? sort.slice(1) : (sort.startsWith('+') ? sort.slice(1) : sort);
-  return { field, direction: desc ? 'DESC' : 'ASC' };
+  return { field: safeField(field), direction: desc ? 'DESC' : 'ASC' };
 }
 
 function buildWhere(query = {}, startParamIndex = 1) {
@@ -26,8 +45,9 @@ function buildWhere(query = {}, startParamIndex = 1) {
   const params = [];
   let paramIdx = startParamIndex;
 
-  for (const [key, val] of Object.entries(query)) {
+  for (const [key, val] of Object.entries(query || {})) {
     if (val === undefined) continue;
+    safeField(key);
 
     if (key === 'id') {
       if (val && typeof val === 'object' && Array.isArray(val.$in)) {
@@ -100,6 +120,7 @@ export function createEntityService(queryRunner = db.query, isTx = false, tenant
     tenantId: tenantId ? String(tenantId) : null,
 
     async get(entityName, id) {
+      safeTable(entityName);
       if (!id) return null;
       let sql;
       let params;
@@ -121,6 +142,7 @@ export function createEntityService(queryRunner = db.query, isTx = false, tenant
     },
 
     async filter(entityName, query = {}, sort = '-created_date', limit = 100) {
+      safeTable(entityName);
       const effectiveQuery = (tenantId && !GLOBAL_ENTITIES.has(entityName))
         ? { ...query, tenant_id: String(tenantId) }
         : query;
@@ -145,6 +167,7 @@ export function createEntityService(queryRunner = db.query, isTx = false, tenant
     },
 
     async create(entityName, data = {}) {
+      safeTable(entityName);
       const id = data.id || crypto.randomUUID();
       const now = new Date().toISOString();
       const item = {
@@ -164,6 +187,7 @@ export function createEntityService(queryRunner = db.query, isTx = false, tenant
     },
 
     async update(entityName, id, updates = {}) {
+      safeTable(entityName);
       if (!id) throw new Error('ID required for update');
       const existing = await this.get(entityName, id);
       if (!existing) throw new Error(`${entityName} not found with id ${id}`);
@@ -192,6 +216,7 @@ export function createEntityService(queryRunner = db.query, isTx = false, tenant
     },
 
     async delete(entityName, id) {
+      safeTable(entityName);
       if (!id) return { success: false };
       if (tenantId && !GLOBAL_ENTITIES.has(entityName)) {
         await queryRunner(`DELETE FROM "${entityName}" WHERE id = $1 AND (data->>'tenant_id' = $2)`, [String(id), String(tenantId)]);
@@ -202,6 +227,7 @@ export function createEntityService(queryRunner = db.query, isTx = false, tenant
     },
 
     async deleteMany(entityName, query = {}) {
+      safeTable(entityName);
       const effectiveQuery = (tenantId && !GLOBAL_ENTITIES.has(entityName))
         ? { ...query, tenant_id: String(tenantId) }
         : query;
@@ -212,6 +238,7 @@ export function createEntityService(queryRunner = db.query, isTx = false, tenant
     },
 
     async bulkCreate(entityName, items = []) {
+      safeTable(entityName);
       if (!Array.isArray(items) || items.length === 0) return [];
       const now = new Date().toISOString();
 

@@ -45,7 +45,7 @@ async function ensureServerRunning() {
   } catch (_) {
     console.log('⚡ Starting server in-process...');
     await import('./server.js');
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 300; i++) {
       try {
         const res = await fetch(`${SERVER_URL}/api/health`);
         if (res.ok) {

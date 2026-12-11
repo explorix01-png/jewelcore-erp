@@ -27,7 +27,7 @@ async function runDeepVerification() {
   } catch (e) {
     console.log('⚡ Backend server not active on port 3001, auto-starting server in-process...');
     await import('./server.js');
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 300; i++) {
       try {
         const res = await fetch(`${BASE_URL}/api/health`);
         if (res.ok) break;
@@ -40,11 +40,14 @@ async function runDeepVerification() {
   const adminEmail = `verify_admin_${Date.now()}@example.com`;
   const regAdmin = await fetchJson('/api/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email: adminEmail, password: 'password123', full_name: 'Audit Admin', role: 'admin', active_shop_role: 'admin' })
+    body: JSON.stringify({ email: adminEmail, password: 'password123', full_name: 'Audit Admin' })
   });
   if (!regAdmin.ok || !regAdmin.data.token) throw new Error('Admin registration failed');
   const adminToken = regAdmin.data.token;
   const adminHeaders = { Authorization: `Bearer ${adminToken}` };
+  // Roles cannot be self-assigned at sign-up: the owner becomes shop admin by creating their shop.
+  const onboard = await fetchJson('/api/functions/onboardShop', { method: 'POST', headers: adminHeaders, body: JSON.stringify({ shop_name: 'Audit Jewellers', state: 'Delhi' }) });
+  if (!onboard.ok || !onboard.data.shop_id) throw new Error('Shop onboarding failed: ' + JSON.stringify(onboard.data));
   console.log('✓ Admin authenticated:', adminEmail);
 
   // --- 2. RBAC TEST: STAFF RESTRICTIONS ---

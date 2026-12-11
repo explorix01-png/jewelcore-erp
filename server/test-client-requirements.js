@@ -21,7 +21,7 @@ async function runTests() {
   } catch (err) {
     console.log('⚡ Starting server in-process...');
     await import('./server.js');
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 300; i++) {
       try {
         const res = await fetch(`${BASE_URL}/api/health`);
         if (res.ok) {

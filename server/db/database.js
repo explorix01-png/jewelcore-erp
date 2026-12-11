@@ -14,6 +14,7 @@ const databaseUrl = process.env.DATABASE_URL;
 
 let pool = null;
 let pgliteInstance = null;
+let pgliteStarting = null;
 let activeEngine = 'none';
 
 // Initialize the database connection
@@ -47,8 +48,17 @@ export async function getDbClient() {
     throw new Error('FATAL: DATABASE_URL environment variable is strictly required in production mode! Embedded PGlite cannot be used in production.');
   }
 
-  // Fallback to embedded real PostgreSQL engine (PGlite) for local dev & testing
+  // Fallback to embedded real PostgreSQL engine (PGlite) for local dev & testing.
+  // One shared start-up promise: concurrent first callers must not each open their own instance.
   if (!pgliteInstance) {
+    if (!pgliteStarting) pgliteStarting = startPglite().finally(() => { pgliteStarting = null; });
+    await pgliteStarting;
+  }
+  return pgliteInstance;
+}
+
+async function startPglite() {
+  {
     const { PGlite } = await import('@electric-sql/pglite');
     const pgDataDir = process.env.PG_DATA_DIR
       ? path.resolve(process.env.PG_DATA_DIR)
@@ -93,8 +103,6 @@ export async function getDbClient() {
       }
     }
   }
-
-  return pgliteInstance;
 }
 
 // Unified query runner with parameters

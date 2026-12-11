@@ -123,7 +123,7 @@ async function ensureServerRunning() {
   } catch (e) {
     console.log('⚡ Backend server not active on port 3001, auto-starting server in-process...');
     await import('./server.js');
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 300; i++) {
       try {
         const res = await fetch('http://localhost:3001/api/health');
         if (res.ok) return;

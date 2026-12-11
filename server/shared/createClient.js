@@ -3,38 +3,12 @@ import { db } from '../db/database.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
 
-// Helper to resolve user from request headers (Bearer token)
+// The signed-in user, as verified by the server's auth middleware (signature + live account lookup).
+// Never decode a token here: an unverified token would let anyone claim any identity.
 export function getUserFromRequest(req) {
-  if (req._user) return req._user;
-  const authHeader = req.headers?.authorization || req.headers?.Authorization || '';
-  let token = '';
-  if (authHeader.startsWith('Bearer ')) {
-    token = authHeader.slice(7).trim();
-  } else if (req.headers?.['x-access-token']) {
-    token = req.headers['x-access-token'];
-  }
-
-  if (!token) return null;
-
-  try {
-    const decoded = jwt.decode(token);
-    if (decoded && typeof decoded === 'object' && decoded.id) {
-      return {
-        id: decoded.id,
-        email: decoded.email || '',
-        full_name: decoded.full_name || '',
-        role: decoded.role || 'user',
-        active_shop_role: decoded.active_shop_role || 'staff',
-        onboarding_completed: Boolean(decoded.onboarding_completed)
-      };
-    }
-  } catch (e) {
-    // fallback
-  }
-
-  return null;
+  return req._user || null;
 }
 
 export function createEntitiesProxy(service = entityService) {
@@ -150,7 +124,7 @@ export async function extractDataFromUploadedFile({ file_url, json_schema }) {
 }
 
 export function createClientFromRequest(req, options = {}) {
-  const user = req._user || getUserFromRequest(req);
+  const user = getUserFromRequest(req);
   const requestedTenantId = options.tenantId || req._tenantId || null;
 
   const tenantId = requestedTenantId ? String(requestedTenantId) : null;
@@ -183,19 +157,25 @@ export function createClientFromRequest(req, options = {}) {
     },
     withTx: (txClient) => createClientFromRequest(req, { ...options, txClient, tenantId: client.tenantId }),
     users: {
-      inviteUser: async (email, role) => {
+      // Creates the login for an invited person with the starting password chosen by the shop admin.
+      // An existing account keeps its own password.
+      inviteUser: async (email, role, password, fullName = '') => {
+        const cleanEmail = email.toLowerCase();
+        const found = await db.query('SELECT id, email, role, password_hash FROM _auth_users WHERE email = $1', [cleanEmail]);
+        if (found.rows[0]) {
+          if (!found.rows[0].password_hash && password) {
+            await db.query('UPDATE _auth_users SET password_hash = $1, updated_at = $2 WHERE id = $3', [bcrypt.hashSync(password, 10), new Date().toISOString(), found.rows[0].id]);
+          }
+          return found.rows[0];
+        }
         const id = crypto.randomUUID();
         const now = new Date().toISOString();
-        try {
-          await db.query(`
-            INSERT INTO _auth_users (id, email, role, active_shop_role, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6)
-          `, [id, email.toLowerCase(), role || 'user', 'staff', now, now]);
-        } catch (e) {
-          const res = await db.query('SELECT * FROM _auth_users WHERE email = $1', [email.toLowerCase()]);
-          if (res.rows[0]) return res.rows[0];
-        }
-        return { id, email: email.toLowerCase(), role: role || 'user' };
+        await db.query(`
+          INSERT INTO _auth_users (id, email, password_hash, full_name, role, active_shop_role, created_at, updated_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `, [id, cleanEmail, password ? bcrypt.hashSync(password, 10) : null, fullName, role || 'user', 'staff', now, now]);
+        await entityService.create('User', { id, email: cleanEmail, full_name: fullName, role: role || 'user', active_shop_role: 'staff', onboarding_completed: true }).catch(() => {});
+        return { id, email: cleanEmail, role: role || 'user', created: true };
       }
     }
   };

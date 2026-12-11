@@ -2,9 +2,23 @@ import { createClientFromRequest } from '../shared/createClient.js';
 import { authorize, getSettings } from '../shared/tenant.js';
 import { writeAudit } from '../shared/audit.js';
 import { str } from '../shared/utils.js';
+import { db } from '../db/database.js';
+import bcrypt from 'bcryptjs';
+
+const MIN_PASSWORD = 8;
+
+/** True when the user is an active member of a shop other than this one (their password is not this admin's to change). */
+async function belongsToOtherShop(userId, tenantId) {
+  const res = await db.query(`
+    SELECT 1 FROM "ShopMembership"
+    WHERE data->>'user_id' = $1 AND COALESCE(data->>'tenant_id', data->>'shop_id') <> $2
+      AND COALESCE((data->>'is_active')::boolean, false) = true
+    LIMIT 1`, [String(userId), String(tenantId)]);
+  return res.rows.length > 0;
+}
 
 // Manage Members — admin-only user/membership management for the single business.
-// Actions: list, invite, update_role, deactivate, reactivate.
+// Actions: list, invite, update_role, deactivate, reactivate, delete, reset_password.
 export default async function(req) {
   const base44 = createClientFromRequest(req);
   try {
@@ -43,8 +57,16 @@ export default async function(req) {
       );
       if (existing.length > 0) return Response.json({ error: 'User already a member' }, { status: 400 });
 
+      // No email service: the admin chooses a starting password and gives it to the person.
+      const password = str(body.password);
+      const existingLogin = await db.query('SELECT password_hash FROM _auth_users WHERE email = $1', [email]);
+      const needsPassword = !existingLogin.rows[0]?.password_hash;
+      if (needsPassword && password.length < MIN_PASSWORD) {
+        return Response.json({ error: `Set a starting password of at least ${MIN_PASSWORD} characters for this user` }, { status: 400 });
+      }
+
       let invitedUser = null;
-      try { invitedUser = await base44.users.inviteUser(email, 'user'); } catch (e) { /* may already exist */ }
+      try { invitedUser = await base44.users.inviteUser(email, 'user', needsPassword ? password : '', str(body.name)); } catch (e) { /* may already exist */ }
 
       // If inviteUser didn't return a user (e.g. user already existed and threw), find them
       // by email so we can link the membership and cache the selected JewelERP role immediately.
@@ -59,7 +81,7 @@ export default async function(req) {
       const membership = await base44.asServiceRole.entities.ShopMembership.create({
         user_id: invitedUser?.id || '', user_email: email, user_name: str(body.name),
         shop_name: settings?.shop_name || '', role,
-        is_active: true, status: 'invited', invited_by: user.id,
+        is_active: true, status: 'active', invited_by: user.id,
         invited_by_name: user.full_name || user.email || '', joined_date: new Date().toISOString(),
       });
 
@@ -72,7 +94,28 @@ export default async function(req) {
         action: 'invite_user', module: 'members', record_id: membership.id,
         new_value: { email, role }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,
       });
-      return Response.json({ success: true, membership_id: membership.id });
+      return Response.json({ success: true, membership_id: membership.id, existing_account: !needsPassword });
+    }
+
+    if (action === 'reset_password') {
+      const membershipId = str(body.membership_id);
+      const password = str(body.password);
+      if (password.length < MIN_PASSWORD) return Response.json({ error: `Password must be at least ${MIN_PASSWORD} characters` }, { status: 400 });
+      // Scoped lookup: only memberships of the admin's own shop are found.
+      const membership = await base44.asServiceRole.entities.ShopMembership.get(membershipId).catch(() => null);
+      if (!membership || !membership.user_id) return Response.json({ error: 'Membership not found' }, { status: 404 });
+      if (!ctx.is_super_admin && await belongsToOtherShop(membership.user_id, ctx.tenant_id)) {
+        return Response.json({ error: 'This person also works in another shop. Ask JewelX support to reset their password.' }, { status: 403 });
+      }
+      const target = (await db.query('SELECT role FROM _auth_users WHERE id = $1', [membership.user_id])).rows[0];
+      if (!target) return Response.json({ error: 'User not found' }, { status: 404 });
+      if (target.role === 'admin' && !ctx.is_super_admin) return Response.json({ error: 'Forbidden' }, { status: 403 });
+      await db.query('UPDATE _auth_users SET password_hash = $1, updated_at = $2 WHERE id = $3', [bcrypt.hashSync(password, 10), new Date().toISOString(), membership.user_id]);
+      await writeAudit(base44, {
+        action: 'reset_password', module: 'members', record_id: membershipId,
+        new_value: { email: membership.user_email }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,
+      });
+      return Response.json({ success: true });
     }
 
     if (action === 'update_role') {
