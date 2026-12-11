@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { fmt } from "@/lib/billCalc";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -20,7 +20,7 @@ export default function DeleteBillDialog({ bill, onClose, onDeleted }) {
     setDeleting(true);
     setError(null);
     try {
-      const res = await base44.functions.invoke("deleteBill", {
+      const res = await api.functions.invoke("deleteBill", {
         bill_id: bill.id,
         reason: reason.trim() || "Deleted by administrator from Bill History",
       });

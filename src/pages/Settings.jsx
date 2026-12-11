@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { PageHeader, Spinner } from "@/components/ui/erp";
 import { usePermission } from "@/lib/permissions";
@@ -25,7 +25,7 @@ export default function Settings() {
 
   useEffect(() => {
     (async () => {
-      const list = await base44.entities.ShopSettings.list("-created_date", 1);
+      const list = await api.entities.ShopSettings.list("-created_date", 1);
       setS(list[0] || { shop_name: "", invoice_prefix: "INV", invoice_sequence: 1, currency: "₹", default_language: "English", making_charge_default: 8, making_charge_type_default: "percentage", gst_enabled: true, gst_threshold_grams: 0, low_stock_threshold: 2 });
       setLoading(false);
     })();
@@ -41,7 +41,7 @@ export default function Settings() {
     setUploading(true);
     setLogoPreview(URL.createObjectURL(file));
     try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      const { file_url } = await api.integrations.Core.UploadFile({ file });
       set("logo_url", file_url);
     } catch (e) {
       alert("Logo upload failed: " + e.message);
@@ -53,7 +53,7 @@ export default function Settings() {
     setSaving(true);
     try {
       const action = s.id ? "update" : "create";
-      const res = await base44.functions.invoke("manageSettings", { action, id: s.id || "", data: s });
+      const res = await api.functions.invoke("manageSettings", { action, id: s.id || "", data: s });
       if (!res.data?.success) { alert(res.data?.error || "Save failed"); return; }
       if (res.data.settings) setS(res.data.settings);
       alert(t("settings.saved"));

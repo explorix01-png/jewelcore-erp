@@ -13,12 +13,12 @@ import { allocateBillNumber, BillNumberError } from '../services/billNumberServi
 // Finalize Bill — single-business server-side business action with IDEMPOTENCY.
 // All referenced records are validated. No tenant scoping — the app has one business.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'finalizeBill');
+    const auth = await authorize(appClient, user, 'finalizeBill');
     if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
     const { ctx } = auth;
 
@@ -50,7 +50,7 @@ export default async function(req) {
     const customRateOverride = body.custom_rate_override === true;
 
     // --- IDEMPOTENCY CHECK ---
-    const existing = await base44.asServiceRole.entities.Bill.filter(
+    const existing = await appClient.asServiceRole.entities.Bill.filter(
       { operation_id: operationId }, '-created_date', 1
     );
     if (existing.length > 0 && existing[0].status === 'finalized') {
@@ -65,7 +65,7 @@ export default async function(req) {
     if (items.length === 0) return Response.json({ error: 'At least one item is required' }, { status: 400 });
     if (paidAmount < 0) return Response.json({ error: 'Invalid paid amount' }, { status: 400 });
 
-    const customer = await base44.asServiceRole.entities.Customer.get(customerId).catch(() => null);
+    const customer = await appClient.asServiceRole.entities.Customer.get(customerId).catch(() => null);
     if (!customer || customer.is_deleted) return Response.json({ error: 'Invalid or deleted customer' }, { status: 400 });
 
     // Inventory validation (inventory billing only)
@@ -75,7 +75,7 @@ export default async function(req) {
         const invId = str(it.inventory_id || it.item_id);
         if (!invId) continue;
         if (!inventoryMap.has(invId)) {
-          const inv = await base44.asServiceRole.entities.InventoryItem.get(invId).catch(() => null);
+          const inv = await appClient.asServiceRole.entities.InventoryItem.get(invId).catch(() => null);
           if (inv) inventoryMap.set(invId, inv);
         }
       }
@@ -96,11 +96,11 @@ export default async function(req) {
     }
 
     // Shop settings
-    const settings = await getSettings(base44);
+    const settings = await getSettings(appClient);
     if (!settings) return Response.json({ error: 'Shop settings not configured' }, { status: 400 });
 
     // Rates — resolve effective rate on or before billDateIso
-    const allHistory = normalizeRateHistory(await base44.asServiceRole.entities.RateHistory.list('-effective_date', 5000));
+    const allHistory = normalizeRateHistory(await appClient.asServiceRole.entities.RateHistory.list('-effective_date', 5000));
     const eligibleRates = allHistory.filter((r) => r.effective_date && new Date(r.effective_date).toISOString() <= billDateIso);
     
     // Check if date has no valid rate
@@ -119,7 +119,7 @@ export default async function(req) {
     const ratePool = eligibleRates.length > 0 ? eligibleRates : allHistory;
 
     // Purities lookup for fine weight calculation (sorted descending, 24K first)
-    const puritiesRaw = await base44.asServiceRole.entities.PurityMaster.filter({ is_active: true }, 'purity_value', 100);
+    const puritiesRaw = await appClient.asServiceRole.entities.PurityMaster.filter({ is_active: true }, 'purity_value', 100);
     const purities = sortPuritiesDescending(puritiesRaw, 'gold');
     const purityMap = new Map(purities.map(p => [`${p.metal_type}:${p.display_format}`, p]));
 
@@ -141,7 +141,7 @@ export default async function(req) {
 
     // Snapshot the rates exactly as the billing form resolved them for the bill
     // date (one entry per purity). Falls back to the raw history if unresolvable.
-    const resolvedRates = await resolveEffectiveRates(createRateRepository(base44), customBillDate || billDateIso).catch(() => null);
+    const resolvedRates = await resolveEffectiveRates(createRateRepository(appClient), customBillDate || billDateIso).catch(() => null);
     const rateSnapshot = resolvedRates ? toRateSnapshot(resolvedRates, billDateIso) : {
       bill_date: billDateIso,
       effective_date: latestGold24k?.effective_date || billDateIso,
@@ -219,7 +219,7 @@ export default async function(req) {
     }
 
     // GST config
-    const gstConfigs = await base44.asServiceRole.entities.GSTConfig.filter(
+    const gstConfigs = await appClient.asServiceRole.entities.GSTConfig.filter(
       { is_active: true }, '-created_date', 5
     );
     const gstConfig = gstConfigs[0] || null;
@@ -236,7 +236,7 @@ export default async function(req) {
     // or the one an administrator typed in. See services/billNumberService.js.
     let allocated;
     try {
-      allocated = await allocateBillNumber(createBillNumberRepository(base44), settings, {
+      allocated = await allocateBillNumber(createBillNumberRepository(appClient), settings, {
         requested: body.bill_number,
         isAdmin: ctx.role === 'admin',
       });
@@ -254,14 +254,14 @@ export default async function(req) {
 
     try {
       const txResult = await db.transaction(async (tx) => {
-        const txBase44 = createClientFromRequest(req, { txClient: tx });
+        const txAppClient = createClientFromRequest(req, { txClient: tx });
 
         // Re-check inside the transaction so two bills saved at the same moment can't share a number.
-        if (await createBillNumberRepository(txBase44).findActiveBillByNumber(billNumber)) {
+        if (await createBillNumberRepository(txAppClient).findActiveBillByNumber(billNumber)) {
           throw new BillNumberError(`Invoice number ${billNumber} is already used by another bill`, 409);
         }
 
-        const bill = await txBase44.asServiceRole.entities.Bill.create({
+        const bill = await txAppClient.asServiceRole.entities.Bill.create({
           bill_number: billNumber, customer_id: customerId, customer_name: customer.name,
           customer_mobile: customer.mobile || '', customer_gst_number: customer.gst_number || '', customer_state: customer.state || '',
           bill_date: billDateIso, bill_source: billSource,
@@ -298,12 +298,12 @@ export default async function(req) {
           metal_value: c.metal_value, making_amount: c.making_amount, taxable_amount: c.taxable_amount,
           gst_amount: num(c.gst_amount), total: c.total,
         }));
-        await txBase44.asServiceRole.entities.BillItem.bulkCreate(billItems);
+        await txAppClient.asServiceRole.entities.BillItem.bulkCreate(billItems);
 
         // Record customer gold exchange transaction if gold was given
         if (goldExchangeData && goldGivenValue > 0) {
           const exchangeNum = `EXC-${Date.now().toString().slice(-6)}`;
-          await txBase44.asServiceRole.entities.ExchangeTransaction.create({
+          await txAppClient.asServiceRole.entities.ExchangeTransaction.create({
             exchange_number: exchangeNum,
             transaction_type: 'CUSTOMER_GOLD_EXCHANGE',
             original_bill_id: bill.id,
@@ -321,7 +321,7 @@ export default async function(req) {
         }
 
         if (paidAmount > 0) {
-          await txBase44.asServiceRole.entities.Payment.create({
+          await txAppClient.asServiceRole.entities.Payment.create({
             bill_id: bill.id, bill_number: billNumber, customer_id: customerId, customer_name: customer.name,
             amount: paidAmount, payment_mode: paymentMode, payment_date: billDateIso,
             payment_components: paymentComponentsStr,
@@ -330,11 +330,11 @@ export default async function(req) {
         }
 
         if (due > 0) {
-          await txBase44.asServiceRole.entities.CustomerOutstanding.create({
+          await txAppClient.asServiceRole.entities.CustomerOutstanding.create({
             customer_id: customerId, customer_name: customer.name, bill_id: bill.id, bill_number: billNumber,
             amount: due, status: 'open', created_date: new Date().toISOString(),
           });
-          await txBase44.asServiceRole.entities.Customer.update(customerId, { outstanding: (Number(customer.outstanding) || 0) + due });
+          await txAppClient.asServiceRole.entities.Customer.update(customerId, { outstanding: (Number(customer.outstanding) || 0) + due });
         }
 
         if (billSource === 'inventory') {
@@ -345,14 +345,14 @@ export default async function(req) {
             const qty = num(c.quantity);
             const newQty = prev - qty;
             const newNetWt = Math.max(0, (Number(inv.net_weight) || 0) - num(c.net_weight) * qty);
-            await txBase44.asServiceRole.entities.InventoryItem.update(inv.id, {
+            await txAppClient.asServiceRole.entities.InventoryItem.update(inv.id, {
               quantity: newQty,
               gross_weight: Math.max(0, (Number(inv.gross_weight) || 0) - num(c.gross_weight) * qty),
               net_weight: newNetWt,
               fine_weight: calcFineWeight(newNetWt, Number(inv.purity_value) || 0),
               status: newQty <= 0 ? 'out_of_stock' : newQty <= 2 ? 'low_stock' : 'in_stock',
             });
-            await txBase44.asServiceRole.entities.InventoryTransaction.create({
+            await txAppClient.asServiceRole.entities.InventoryTransaction.create({
               item_id: str(c.item_id), item_name: str(c.item_name), transaction_type: 'SALE_OUT',
               quantity: qty, gross_weight: num(c.gross_weight) * qty, net_weight: num(c.net_weight) * qty,
               reference_type: 'bill', reference_id: bill.id, reason: 'Sale ' + billNumber,
@@ -361,9 +361,9 @@ export default async function(req) {
           }
         }
 
-        await txBase44.asServiceRole.entities.ShopSettings.update(settings.id, { invoice_sequence: usedSeq });
+        await txAppClient.asServiceRole.entities.ShopSettings.update(settings.id, { invoice_sequence: usedSeq });
 
-        await writeAudit(txBase44, {
+        await writeAudit(txAppClient, {
           action: 'create', module: 'billing', record_id: bill.id,
           new_value: { bill_number: billNumber, total: calc.totalAmount, due, source: billSource, gst: gstEnabled },
           user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,
@@ -384,7 +384,7 @@ export default async function(req) {
       return Response.json(txResult);
     } catch (writeError) {
       if (writeError instanceof BillNumberError) return Response.json({ error: writeError.message }, { status: writeError.status });
-      await writeAudit(base44, {
+      await writeAudit(appClient, {
         action: 'error', module: 'billing', record_id: billNumber,
         new_value: { bill_number: billNumber, error: writeError.message, operation_id: operationId },
         reason: 'Bill finalization rolled back in transaction',

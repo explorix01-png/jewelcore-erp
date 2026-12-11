@@ -1,34 +1,31 @@
 # AGENTS.md
 
-## Project Context
+## Project
 
-This is a Base44 app repository. Treat it as user-owned application code, keep changes focused on the user's request, and preserve existing project conventions.
+JewelX: multi-tenant jewellery ERP. React + Vite PWA (`src/`) served by an Express + PostgreSQL server (`server/`).
+Self-hosted, no third-party backend platform. Production runs on MilesWeb (Node.js app + PostgreSQL schema `jewelx`).
 
-Start with `README.md` for local setup, environment variables, and publish workflow.
+## Layout
 
-## Base44 References
+- `src/api/client.js`: the only API client (`api.entities.*`, `api.functions.invoke`, `api.auth.*`). Import `{ api } from "@/api/client"`.
+- `src/offline/`: offline cache, change queue and sync (see README "Offline").
+- `server/server.js`: auth, tenant resolution, generic entity routes, function router.
+- `server/functions/*.js`: business actions (`/api/functions/<name>`), each calls `authorize(appClient, user, action)`.
+- `server/db/entityService.js`: tenant-scoped JSONB document store. Field/table names are validated identifiers.
+- `server/shared/permissions.js`: default-deny role → action map (admin / staff / cashier).
 
-- CLI overview: https://docs.base44.com/developers/references/cli/get-started/overview.md
-- Agent skills: https://docs.base44.com/developers/backend/overview/skills.md
+## Rules
 
-If your agent supports Agent Skills, install or update Base44 skills before Base44-specific work:
+- Every tenant-scoped read/write goes through `entityService.forTenant(...)` or `createClientFromRequest(req)`; never query entity tables without the tenant filter.
+- Roles never come from the request body. The first account on a fresh database is the platform owner.
+- Bills are created only through `finalizeBill` (idempotent by `operation_id`), never by direct entity writes.
+- Do not change the purchase module (`finalizePurchase`, `src/components/purchase/*`) without the owner's go-ahead.
+
+## Checks
 
 ```bash
-npx skills add base44/skills
+npm run build
+npm run test:security
+npm run test:multitenancy
+npm run test:backend
 ```
-
-## Key Files
-
-- `src/`: frontend application source.
-- `src/api/base44Client.js`: frontend Base44 SDK client.
-- `vite.config.js`: Vite config and Base44 Vite plugin setup.
-- `.env.local`: local-only environment values; never commit secrets.
-
-## Working Notes
-
-- Use `base44 dev` as the default local development command when you need the local Base44 backend. It can run the backend and frontend together.
-- When docs or code mention the frontend being started automatically, that usually means the Base44 project config includes `site.serveCommand`, for example `"serveCommand": "npm run dev"` in `base44/config.jsonc`.
-- Use `npm run dev` only for frontend-only work against the hosted Base44 backend.
-- Prefer the existing Base44 CLI workflow over adding new npm scripts for Base44-specific tasks.
-- Reuse the existing SDK client and Vite plugin patterns before adding new Base44 integration paths.
-- Run the relevant checks from `package.json` before finishing code changes.

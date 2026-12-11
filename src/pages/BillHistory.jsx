@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { PageHeader, Spinner, Badge, TableShell, StatCard } from "@/components/ui/erp";
 import { fmt } from "@/lib/billCalc";
@@ -67,7 +67,7 @@ export default function BillHistory() {
   const load = async () => {
     setLoading(true);
     try {
-      setBills(await base44.entities.Bill.list("-bill_date", 300));
+      setBills(await api.entities.Bill.list("-bill_date", 300));
     } finally {
       setLoading(false);
     }
@@ -75,7 +75,7 @@ export default function BillHistory() {
 
   useEffect(() => {
     load();
-    base44.functions.invoke("processDueReminders", {}).catch(() => {});
+    api.functions.invoke("processDueReminders", {}).catch(() => {});
   }, []);
 
   const filtered = useMemo(() => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { fmt } from "@/lib/billCalc";
 import { amountToWords } from "@/lib/amountToWords";
@@ -20,7 +20,7 @@ export default function CustomerBillPage() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await base44.functions.invoke("getPublicBill", { token });
+        const res = await api.functions.invoke("getPublicBill", { token });
         if (res.data?.status === "cancelled") { setError("cancelled"); setData(res.data); }
         else if (!res.data?.success) { setError(res.data?.error || "not_found"); }
         else setData(res.data);
@@ -121,7 +121,7 @@ export default function CustomerBillPage() {
 
       <div className="flex items-center justify-center gap-1.5 mt-6 text-xs text-emerald-700">
         <ShieldCheck className="w-3.5 h-3.5" />
-        <span>Verified JewelCore Invoice</span>
+        <span>Verified JewelX Invoice</span>
       </div>
     </Shell>
   );

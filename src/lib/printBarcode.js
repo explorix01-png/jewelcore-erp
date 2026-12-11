@@ -177,7 +177,7 @@ export async function generateLabelHtml(item, settings, copies = 1, options = {}
 <html>
 <head>
   <meta charset="utf-8">
-  <title>JewelCore ERP — Label (${barcodeValue})</title>
+  <title>JewelX — Label (${barcodeValue})</title>
   <style>
     /* Exact physical size calibrated for TSC TE244 — 45mm x 20mm tag (95mm roll carrier) */
     @page {
@@ -429,13 +429,13 @@ export async function printLabelDirect(item, settings, copies = 1, options = {})
     const html = await generateLabelHtml(item, settings, copies, { ...options, offsetX, labelWidth, labelHeight, totalWidthMm });
 
     // Remove any previous print iframe
-    const oldFrame = document.getElementById("jewelcore-barcode-print-frame");
+    const oldFrame = document.getElementById("jewelx-barcode-print-frame");
     if (oldFrame) {
       document.body.removeChild(oldFrame);
     }
 
     const iframe = document.createElement("iframe");
-    iframe.id = "jewelcore-barcode-print-frame";
+    iframe.id = "jewelx-barcode-print-frame";
     iframe.style.position = "fixed";
     iframe.style.right = "0";
     iframe.style.bottom = "0";
@@ -634,7 +634,7 @@ export async function downloadBarcodePdf(item, settings, copies = 1, options = {
   try {
     const doc = await generateBarcodePdf(item, settings, copies, options);
     const barcode = item.barcode || item.item_code || "label";
-    doc.save(`jewelcore-barcode-${barcode}.pdf`);
+    doc.save(`jewelx-barcode-${barcode}.pdf`);
     return true;
   } catch (e) {
     console.error("PDF download error:", e);

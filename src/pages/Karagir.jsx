@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { PageHeader, Spinner, EmptyState, Badge, TableShell } from "@/components/ui/erp";
 import { Button } from "@/components/ui/button";
@@ -61,7 +61,7 @@ function KaragirsTab() {
 
   const load = async () => {
     setLoading(true);
-    const [k, o] = await Promise.all([base44.entities.Karagir.list("-created_date", 200), base44.entities.KaragirOrder.list("-order_date", 200)]);
+    const [k, o] = await Promise.all([api.entities.Karagir.list("-created_date", 200), api.entities.KaragirOrder.list("-order_date", 200)]);
     setRows(k); setOrders(o); setLoading(false);
   };
   useEffect(() => { load(); }, []);
@@ -70,7 +70,7 @@ function KaragirsTab() {
     if (saving) return;
     setSaving(true);
     try {
-      const res = await base44.functions.invoke("manageKaragir", { action: editing ? "update" : "create", id: editing?.id || "", data: d });
+      const res = await api.functions.invoke("manageKaragir", { action: editing ? "update" : "create", id: editing?.id || "", data: d });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       setOpen(false); setEditing(null); load();
     } catch (e) { alert(e.message); }
@@ -85,7 +85,7 @@ function KaragirsTab() {
     if (!window.confirm(`Delete ${bulk.selectedCount} selected karagir(s)? Karagirs with work orders will be skipped.`)) return;
     setDeleting(true);
     try {
-      const res = await base44.functions.invoke("manageKaragir", { action: "bulk_delete", ids: bulk.selectedArray });
+      const res = await api.functions.invoke("manageKaragir", { action: "bulk_delete", ids: bulk.selectedArray });
       if (!res.data?.success) { alert(res.data?.error || "Bulk delete failed"); return; }
       setBulkResult(res.data); bulk.clear(); load();
     } catch (e) { alert(e.message); } finally { setDeleting(false); }
@@ -107,7 +107,7 @@ function KaragirsTab() {
   const deletePermanent = async (r) => {
     if (!confirm(`Permanently delete karagir "${r.name}"? This cannot be undone.`)) return;
     try {
-      const res = await base44.functions.invoke("manageKaragir", { action: "delete_permanent", id: r.id });
+      const res = await api.functions.invoke("manageKaragir", { action: "delete_permanent", id: r.id });
       if (!res.data?.success) { alert(res.data?.error || "Delete failed"); return; }
       alert("Karagir deleted permanently.");
       load();
@@ -176,9 +176,9 @@ function KaragirOrdersTab() {
   const load = async () => {
     setLoading(true);
     const [o, k, c] = await Promise.all([
-      base44.entities.KaragirOrder.list("-order_date", 300),
-      base44.entities.Karagir.list("-created_date", 200),
-      base44.entities.Customer.list("-created_date", 200),
+      api.entities.KaragirOrder.list("-order_date", 300),
+      api.entities.Karagir.list("-created_date", 200),
+      api.entities.Customer.list("-created_date", 200),
     ]);
     setOrders(o); setKaragirs(k); setCustomers(c.filter((x) => !x.is_deleted)); setLoading(false);
   };
@@ -198,7 +198,7 @@ function KaragirOrdersTab() {
     const c = customers.find((x) => x.id === d.customer_id);
     const payload = { ...d, karagir_name: k?.name || "", customer_name: c?.name || "" };
     try {
-      const res = await base44.functions.invoke("manageKaragirOrder", { action: editing ? "update" : "create", id: editing?.id || "", data: payload });
+      const res = await api.functions.invoke("manageKaragirOrder", { action: editing ? "update" : "create", id: editing?.id || "", data: payload });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       setOpen(false); setEditing(null); load();
     } catch (e) { alert(e.message); }
@@ -206,7 +206,7 @@ function KaragirOrdersTab() {
 
   const setStatus = async (o, status) => {
     try {
-      const res = await base44.functions.invoke("manageKaragirOrder", { action: "status_change", id: o.id, data: { status } });
+      const res = await api.functions.invoke("manageKaragirOrder", { action: "status_change", id: o.id, data: { status } });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       load();
     } catch (e) { alert(e.message); }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { PageHeader, Spinner, Badge, TableShell, StatCard, EmptyState } from "@/components/ui/erp";
 import { fmt } from "@/lib/billCalc";
@@ -32,7 +32,7 @@ export default function PurchaseManagement() {
     setLoading(true);
     setError(null);
     try {
-      const data = await base44.entities.Purchase.list("-purchase_date", 200);
+      const data = await api.entities.Purchase.list("-purchase_date", 200);
       setPurchases(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Failed to load purchases:", err);
@@ -56,7 +56,7 @@ export default function PurchaseManagement() {
     if (!window.confirm(`Delete ${bulk.selectedCount} selected purchase(s)? This cannot be undone.`)) return;
     setDeleting(true);
     try {
-      const res = await base44.functions.invoke("finalizePurchase", { action: "bulk_delete", ids: bulk.selectedArray });
+      const res = await api.functions.invoke("finalizePurchase", { action: "bulk_delete", ids: bulk.selectedArray });
       if (!res.data?.success) { alert(res.data?.error || "Bulk delete failed"); return; }
       setBulkResult(res.data);
       bulk.clear();
@@ -68,7 +68,7 @@ export default function PurchaseManagement() {
   const deletePermanent = async (p) => {
     if (!confirm(`Permanently delete purchase "${p.purchase_number}"?\n\nThis cannot be undone.`)) return;
     try {
-      const res = await base44.functions.invoke("finalizePurchase", { action: "delete", purchase_id: p.id });
+      const res = await api.functions.invoke("finalizePurchase", { action: "delete", purchase_id: p.id });
       if (!res.data?.success) { alert(res.data?.error || "Delete failed"); return; }
       alert("Purchase deleted permanently.");
       load();
@@ -77,7 +77,7 @@ export default function PurchaseManagement() {
 
   const handleEdit = async (p) => {
     try {
-      const res = await base44.functions.invoke("finalizePurchase", { action: "get", purchase_id: p.id });
+      const res = await api.functions.invoke("finalizePurchase", { action: "get", purchase_id: p.id });
       if (!res.data?.success) { alert(res.data?.error || "Failed to load purchase"); return; }
       setEditData({ purchase: res.data.purchase, items: res.data.items });
       setViewPurchase(null);

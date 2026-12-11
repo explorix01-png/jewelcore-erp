@@ -8,13 +8,13 @@
 //
 // The invoice layout lives in @/lib/invoiceTemplate and is shared by Print, PDF
 // and WhatsApp — so all three produce identical output.
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { buildInvoiceDocument } from "@/lib/invoiceTemplate";
 
 // The customer record supplies the address printed in the "Customer Details" block.
 async function loadCustomer(bill) {
   if (!bill.customer_id) return null;
-  try { return await base44.entities.Customer.get(bill.customer_id); } catch { return null; }
+  try { return await api.entities.Customer.get(bill.customer_id); } catch { return null; }
 }
 
 export async function printInvoice(bill, items, settings) {

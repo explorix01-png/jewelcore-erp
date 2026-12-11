@@ -5,12 +5,12 @@ import { num, str } from '../shared/utils.js';
 
 // Process Return — single-business. Reverses sale, returns stock, adjusts outstanding.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'processReturn');
+    const auth = await authorize(appClient, user, 'processReturn');
     if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
     const { ctx } = auth;
 
@@ -23,7 +23,7 @@ export default async function(req) {
 
     // --- IDEMPOTENCY CHECK ---
     if (str(body.operation_id)) {
-      const existingRet = await base44.asServiceRole.entities.ReturnTransaction.filter(
+      const existingRet = await appClient.asServiceRole.entities.ReturnTransaction.filter(
         { operation_id: operationId }, '-created_date', 1
       );
       if (existingRet.length > 0) {
@@ -34,16 +34,16 @@ export default async function(req) {
     if (!billId) return Response.json({ error: 'Original bill required' }, { status: 400 });
     if (quantity <= 0) return Response.json({ error: 'Return quantity must be > 0' }, { status: 400 });
 
-    const bill = await base44.asServiceRole.entities.Bill.get(billId).catch(() => null);
+    const bill = await appClient.asServiceRole.entities.Bill.get(billId).catch(() => null);
     if (!bill) return Response.json({ error: 'Bill not found' }, { status: 404 });
     if (bill.status !== 'finalized') return Response.json({ error: 'Bill not finalized' }, { status: 400 });
 
     let billItem = null;
     if (billItemId) {
-      billItem = await base44.asServiceRole.entities.BillItem.get(billItemId).catch(() => null);
+      billItem = await appClient.asServiceRole.entities.BillItem.get(billItemId).catch(() => null);
     }
     if (!billItem) {
-      const items = await base44.asServiceRole.entities.BillItem.filter({ bill_id: billId }, '-created_date', 50);
+      const items = await appClient.asServiceRole.entities.BillItem.filter({ bill_id: billId }, '-created_date', 50);
       billItem = items[0];
     }
     if (!billItem) return Response.json({ error: 'Bill item not found' }, { status: 404 });
@@ -52,7 +52,7 @@ export default async function(req) {
     const returnNumber = `RET-${Date.now().toString().slice(-6)}`;
     const value = num(billItem.total) * (quantity / num(billItem.quantity));
 
-    const ret = await base44.asServiceRole.entities.ReturnTransaction.create({
+    const ret = await appClient.asServiceRole.entities.ReturnTransaction.create({
       return_number: returnNumber, original_bill_id: bill.id, original_bill_number: bill.bill_number,
       customer_id: bill.customer_id, customer_name: bill.customer_name,
       bill_item_id: billItem.id, item_id: str(billItem.item_id), item_name: billItem.item_name,
@@ -61,7 +61,7 @@ export default async function(req) {
       operation_id: operationId,
     });
 
-    const invItems = await base44.asServiceRole.entities.InventoryItem.filter({ item_id: str(billItem.item_id) }, '-updated_date', 1);
+    const invItems = await appClient.asServiceRole.entities.InventoryItem.filter({ item_id: str(billItem.item_id) }, '-updated_date', 1);
     if (invItems.length) {
       const inv = invItems[0];
       const prev = Number(inv.quantity) || 0;
@@ -69,11 +69,11 @@ export default async function(req) {
       const ratio = quantity / num(billItem.quantity);
       const retGross = num(billItem.gross_weight) * ratio;
       const retNet = num(billItem.net_weight) * ratio;
-      await base44.asServiceRole.entities.InventoryItem.update(inv.id, {
+      await appClient.asServiceRole.entities.InventoryItem.update(inv.id, {
         quantity: newQty, net_weight: (Number(inv.net_weight) || 0) + retNet, gross_weight: (Number(inv.gross_weight) || 0) + retGross,
         status: newQty <= 0 ? 'out_of_stock' : newQty <= 2 ? 'low_stock' : 'in_stock',
       });
-      await base44.asServiceRole.entities.InventoryTransaction.create({
+      await appClient.asServiceRole.entities.InventoryTransaction.create({
         item_id: str(billItem.item_id), item_name: billItem.item_name, transaction_type: 'RETURN_IN',
         quantity, gross_weight: retGross, net_weight: retNet,
         reference_type: 'return', reference_id: ret.id, reason: 'Return ' + returnNumber,
@@ -81,12 +81,12 @@ export default async function(req) {
       });
     }
 
-    const cust = await base44.asServiceRole.entities.Customer.get(bill.customer_id).catch(() => null);
+    const cust = await appClient.asServiceRole.entities.Customer.get(bill.customer_id).catch(() => null);
     if (cust) {
-      await base44.asServiceRole.entities.Customer.update(cust.id, { outstanding: Math.max(0, (Number(cust.outstanding) || 0) - value) });
+      await appClient.asServiceRole.entities.Customer.update(cust.id, { outstanding: Math.max(0, (Number(cust.outstanding) || 0) - value) });
     }
 
-    await writeAudit(base44, {
+    await writeAudit(appClient, {
       action: 'return', module: 'billing', record_id: ret.id,
       new_value: { return_number: returnNumber, bill_id: bill.id, value },
       reason, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { PageHeader, Spinner, EmptyState, Badge, TableShell } from "@/components/ui/erp";
 import { usePermission } from "@/lib/permissions";
@@ -51,11 +51,11 @@ export default function MasterConfig() {
 async function removeMaster(entityType, id, confirmMsg, reload) {
   if (!window.confirm(confirmMsg)) return;
   try {
-    const res = await base44.functions.invoke("manageMaster", { action: "delete", entity_type: entityType, id });
+    const res = await api.functions.invoke("manageMaster", { action: "delete", entity_type: entityType, id });
     if (!res.data?.success) {
       if (res.data?.canArchive) {
         if (window.confirm(res.data?.error + "\n\nDo you want to archive (deactivate) it instead?")) {
-          const archRes = await base44.functions.invoke("manageMaster", { action: "archive", entity_type: entityType, id });
+          const archRes = await api.functions.invoke("manageMaster", { action: "archive", entity_type: entityType, id });
           if (archRes.data?.success) {
             alert("Record archived (deactivated). It will no longer appear in active lists.");
             reload();
@@ -105,7 +105,7 @@ function PurityTab() {
   const [q, setQ] = useState("");
   const debouncedQ = useDebounced(q, 300);
   const [statusFilter, setStatusFilter] = useState("all");
-  const load = async () => { setLoading(true); setRows(await base44.entities.PurityMaster.list("-created_date", 500)); setLoading(false); };
+  const load = async () => { setLoading(true); setRows(await api.entities.PurityMaster.list("-created_date", 500)); setLoading(false); };
   useEffect(() => { load(); }, []);
   const filtered = useMemo(() => {
     const x = debouncedQ.toLowerCase();
@@ -123,7 +123,7 @@ function PurityTab() {
     if (!window.confirm(`Delete ${bulk.selectedCount} selected purity record(s)? Records referenced by inventory/bills will be skipped.`)) return;
     setDeleting(true);
     try {
-      const res = await base44.functions.invoke("manageMaster", { action: "bulk_delete", entity_type: "purity", ids: bulk.selectedArray });
+      const res = await api.functions.invoke("manageMaster", { action: "bulk_delete", entity_type: "purity", ids: bulk.selectedArray });
       if (!res.data?.success) { alert(res.data?.error || "Bulk delete failed"); return; }
       setBulkResult(res.data); bulk.clear(); load();
     } catch (e) { alert(e.message); } finally { setDeleting(false); }
@@ -132,7 +132,7 @@ function PurityTab() {
   const onStatusChange = (v) => { setStatusFilter(v); pag.setPage(1); };
   const save = async (d) => {
     try {
-      const res = await base44.functions.invoke("manageMaster", { action: editing ? "update" : "create", entity_type: "purity", id: editing?.id || "", data: d });
+      const res = await api.functions.invoke("manageMaster", { action: editing ? "update" : "create", entity_type: "purity", id: editing?.id || "", data: d });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       setOpen(false); setEditing(null); load();
     } catch (e) { alert(e.message); }
@@ -193,7 +193,7 @@ function CategoryTab() {
   const [q, setQ] = useState("");
   const debouncedQ = useDebounced(q, 300);
   const [statusFilter, setStatusFilter] = useState("all");
-  const load = async () => { setLoading(true); setRows(await base44.entities.CategoryMaster.list("-created_date", 500)); setLoading(false); };
+  const load = async () => { setLoading(true); setRows(await api.entities.CategoryMaster.list("-created_date", 500)); setLoading(false); };
   useEffect(() => { load(); }, []);
   const filtered = useMemo(() => {
     const x = debouncedQ.toLowerCase();
@@ -211,7 +211,7 @@ function CategoryTab() {
     if (!window.confirm(`Delete ${bulk.selectedCount} selected category record(s)? Records referenced by inventory/bills will be skipped.`)) return;
     setDeleting(true);
     try {
-      const res = await base44.functions.invoke("manageMaster", { action: "bulk_delete", entity_type: "category", ids: bulk.selectedArray });
+      const res = await api.functions.invoke("manageMaster", { action: "bulk_delete", entity_type: "category", ids: bulk.selectedArray });
       if (!res.data?.success) { alert(res.data?.error || "Bulk delete failed"); return; }
       setBulkResult(res.data); bulk.clear(); load();
     } catch (e) { alert(e.message); } finally { setDeleting(false); }
@@ -220,7 +220,7 @@ function CategoryTab() {
   const onStatusChange = (v) => { setStatusFilter(v); pag.setPage(1); };
   const save = async (d) => {
     try {
-      const res = await base44.functions.invoke("manageMaster", { action: editing ? "update" : "create", entity_type: "category", id: editing?.id || "", data: d });
+      const res = await api.functions.invoke("manageMaster", { action: editing ? "update" : "create", entity_type: "category", id: editing?.id || "", data: d });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       setOpen(false); setEditing(null); load();
     } catch (e) { alert(e.message); }
@@ -280,7 +280,7 @@ function GSTTab() {
   const [q, setQ] = useState("");
   const debouncedQ = useDebounced(q, 300);
   const [statusFilter, setStatusFilter] = useState("all");
-  const load = async () => { setLoading(true); setRows(await base44.entities.GSTConfig.list("-created_date", 100)); setLoading(false); };
+  const load = async () => { setLoading(true); setRows(await api.entities.GSTConfig.list("-created_date", 100)); setLoading(false); };
   useEffect(() => { load(); }, []);
   const filtered = useMemo(() => {
     const x = debouncedQ.toLowerCase();
@@ -298,7 +298,7 @@ function GSTTab() {
     if (!window.confirm(`Delete ${bulk.selectedCount} selected GST config(s)? This cannot be undone.`)) return;
     setDeleting(true);
     try {
-      const res = await base44.functions.invoke("manageMaster", { action: "bulk_delete", entity_type: "gst", ids: bulk.selectedArray });
+      const res = await api.functions.invoke("manageMaster", { action: "bulk_delete", entity_type: "gst", ids: bulk.selectedArray });
       if (!res.data?.success) { alert(res.data?.error || "Bulk delete failed"); return; }
       setBulkResult(res.data); bulk.clear(); load();
     } catch (e) { alert(e.message); } finally { setDeleting(false); }
@@ -307,7 +307,7 @@ function GSTTab() {
   const onStatusChange = (v) => { setStatusFilter(v); pag.setPage(1); };
   const save = async (d) => {
     try {
-      const res = await base44.functions.invoke("manageMaster", { action: editing ? "update" : "create", entity_type: "gst", id: editing?.id || "", data: d });
+      const res = await api.functions.invoke("manageMaster", { action: editing ? "update" : "create", entity_type: "gst", id: editing?.id || "", data: d });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       setOpen(false); setEditing(null); load();
     } catch (e) { alert(e.message); }

@@ -5,12 +5,12 @@ import { str } from '../shared/utils.js';
 
 // Manage Settings — single-business. Admin only. invoice_sequence protected.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'manageSettings');
+    const auth = await authorize(appClient, user, 'manageSettings');
     if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
     const { ctx } = auth;
 
@@ -51,15 +51,15 @@ export default async function(req) {
     if (data.huid_enabled !== undefined) safeFields.huid_enabled = data.huid_enabled === true;
 
     if (action === 'get') {
-      const settings = await getSettings(base44);
+      const settings = await getSettings(appClient);
       return Response.json({ success: true, settings });
     }
 
     if (action === 'update') {
-      const prev = await getSettings(base44);
+      const prev = await getSettings(appClient);
       if (!prev) return Response.json({ error: 'Settings not found. Complete onboarding first.' }, { status: 404 });
-      await base44.asServiceRole.entities.ShopSettings.update(prev.id, safeFields);
-      await writeAudit(base44, {
+      await appClient.asServiceRole.entities.ShopSettings.update(prev.id, safeFields);
+      await writeAudit(appClient, {
         action: 'update', module: 'settings', record_id: prev.id,
         previous_value: { shop_name: prev.shop_name, gst_enabled: prev.gst_enabled },
         new_value: safeFields, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,

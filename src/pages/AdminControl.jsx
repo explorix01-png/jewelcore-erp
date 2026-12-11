@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useAuth } from "@/lib/AuthContext";
 import { useT } from "@/lib/i18n";
 import { PageHeader, Spinner, EmptyState, Badge, TableShell } from "@/components/ui/erp";
@@ -29,8 +29,8 @@ export default function AdminControl() {
     setLoading(true);
     try {
       const [memRes, logData] = await Promise.all([
-        base44.functions.invoke("manageMembers", { action: "list" }),
-        base44.entities.ActivityLog.list("-timestamp", 100),
+        api.functions.invoke("manageMembers", { action: "list" }),
+        api.entities.ActivityLog.list("-timestamp", 100),
       ]);
       if (memRes.data?.success) setMembers(memRes.data.members);
       setLogs(logData);
@@ -44,7 +44,7 @@ export default function AdminControl() {
 
   const changeRole = async (membershipId, newRole) => {
     try {
-      const res = await base44.functions.invoke("manageMembers", { action: "update_role", membership_id: membershipId, role: newRole });
+      const res = await api.functions.invoke("manageMembers", { action: "update_role", membership_id: membershipId, role: newRole });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       load();
     } catch (e) { alert("Failed: " + (e.response?.data?.error || e.message)); }
@@ -55,7 +55,7 @@ export default function AdminControl() {
     const password = window.prompt(`New password for ${m.user_email} (at least 8 characters):`);
     if (!password) return;
     try {
-      const res = await base44.functions.invoke("manageMembers", { action: "reset_password", membership_id: m.id, password });
+      const res = await api.functions.invoke("manageMembers", { action: "reset_password", membership_id: m.id, password });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       alert(`Password reset. Give ${m.user_email} the new password; they can change it in Settings.`);
     } catch (e) { alert("Failed: " + (e.response?.data?.error || e.message)); }
@@ -63,7 +63,7 @@ export default function AdminControl() {
 
   const toggleMember = async (membershipId, action) => {
     try {
-      const res = await base44.functions.invoke("manageMembers", { action, membership_id: membershipId });
+      const res = await api.functions.invoke("manageMembers", { action, membership_id: membershipId });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       load();
     } catch (e) { alert("Failed: " + (e.response?.data?.error || e.message)); }
@@ -72,7 +72,7 @@ export default function AdminControl() {
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     try {
-      const res = await base44.functions.invoke("manageMembers", { action: "delete", membership_id: deleteTarget.id });
+      const res = await api.functions.invoke("manageMembers", { action: "delete", membership_id: deleteTarget.id });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       setDeleteTarget(null);
       load();
@@ -308,7 +308,7 @@ function InviteDialog({ open, onClose, onInvited }) {
     if (!email) return;
     setSaving(true);
     try {
-      const res = await base44.functions.invoke("manageMembers", {
+      const res = await api.functions.invoke("manageMembers", {
         action: "invite", email, name, role, password,
       });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }

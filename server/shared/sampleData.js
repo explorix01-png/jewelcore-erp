@@ -23,7 +23,7 @@ function isDemo(record) {
   return checks.some((v) => v && String(v).includes(DEMO_PREFIX));
 }
 
-export async function clearSampleData(base44, _ctx) {
+export async function clearSampleData(appClient, _ctx) {
   const results = {};
   const entitiesToClean = [
     "ExchangeTransaction", "ReturnTransaction", "Payment", "CustomerOutstanding",
@@ -33,7 +33,7 @@ export async function clearSampleData(base44, _ctx) {
   ];
   for (const entityName of entitiesToClean) {
     try {
-      const entity = base44.asServiceRole.entities[entityName];
+      const entity = appClient.asServiceRole.entities[entityName];
       const all = await entity.list("-created_date", 5000);
       const demoRecords = all.filter(isDemo);
       if (demoRecords.length > 0) {
@@ -50,12 +50,12 @@ export async function clearSampleData(base44, _ctx) {
   return results;
 }
 
-export async function loadSampleData(base44, ctx, user) {
+export async function loadSampleData(appClient, ctx, user) {
   const now = new Date().toISOString();
   const summary = {};
 
   // 1. PURITY MASTER
-  const purityMaster = base44.asServiceRole.entities.PurityMaster;
+  const purityMaster = appClient.asServiceRole.entities.PurityMaster;
   const existingPurities = await purityMaster.list("-created_date", 50);
   const purityDefs = [
     { name: "24K (999)", metal_type: "gold", purity_value: 24, display_format: "24K (999)" },
@@ -78,7 +78,7 @@ export async function loadSampleData(base44, ctx, user) {
   summary.purities = purityDefs.length;
 
   // 2. CATEGORY MASTER
-  const categoryMaster = base44.asServiceRole.entities.CategoryMaster;
+  const categoryMaster = appClient.asServiceRole.entities.CategoryMaster;
   const categoryDefs = [
     { name: "Rings", metal_type: "gold" },
     { name: "Necklaces", metal_type: "gold" },
@@ -96,7 +96,7 @@ export async function loadSampleData(base44, ctx, user) {
   summary.categories = categoryDefs.length;
 
   // 3. SUPPLIERS
-  const supplierEntity = base44.asServiceRole.entities.Supplier;
+  const supplierEntity = appClient.asServiceRole.entities.Supplier;
   const suppliers = await supplierEntity.bulkCreate([
     { supplier_code: "DEMO-SUP1", name: "DEMO - Gold Supplier Co.", mobile: "9876543210", gst_number: "27ABCDE1234F1Z5", state: "Maharashtra", city: "Mumbai", address: "123 Gold Market, Mumbai", status: "active", outstanding: 0 },
     { supplier_code: "DEMO-SUP2", name: "DEMO - Silver Supplier Ltd.", mobile: "9876543211", gst_number: "27PQRSX5678K2Z4", state: "Gujarat", city: "Surat", address: "456 Silver Plaza, Surat", status: "active", outstanding: 0 },
@@ -105,7 +105,7 @@ export async function loadSampleData(base44, ctx, user) {
   summary.suppliers = suppliers.length;
 
   // 4. CUSTOMERS
-  const customerEntity = base44.asServiceRole.entities.Customer;
+  const customerEntity = appClient.asServiceRole.entities.Customer;
   const customers = await customerEntity.bulkCreate([
     { customer_code: "DEMO-CUST1", name: "DEMO - Rajesh Kumar", mobile: "9000000001", state: "Maharashtra", city: "Mumbai", address: "101 Hill Road, Mumbai", outstanding: 0 },
     { customer_code: "DEMO-CUST2", name: "DEMO - Priya Sharma", mobile: "9000000002", gst_number: "27AAACP1234A1Z5", state: "Maharashtra", city: "Pune", address: "202 MG Road, Pune", outstanding: 0 },
@@ -116,7 +116,7 @@ export async function loadSampleData(base44, ctx, user) {
   summary.customers = customers.length;
 
   // 5. KARAGIRS
-  const karagirEntity = base44.asServiceRole.entities.Karagir;
+  const karagirEntity = appClient.asServiceRole.entities.Karagir;
   const karagirs = await karagirEntity.bulkCreate([
     { name: "DEMO - Karagir Ramesh", mobile: "9111111111", address: "Kolhapur", specialization: "Gold Ornaments", status: "active" },
     { name: "DEMO - Karagir Suresh", mobile: "9222222222", address: "Pune", specialization: "Silver Articles", status: "active" },
@@ -124,7 +124,7 @@ export async function loadSampleData(base44, ctx, user) {
   summary.karagirs = karagirs.length;
 
   // 6. INVENTORY ITEMS (10 Gold + 5 Silver)
-  const inventoryEntity = base44.asServiceRole.entities.InventoryItem;
+  const inventoryEntity = appClient.asServiceRole.entities.InventoryItem;
   const invDefs = [
     { item_name: "DEMO - Gold Ring Diamond Cut", item_code: "DEMO-G001", barcode: "DEMO890001", category_name: "Rings", metal_type: "gold", purity_display: "22K (916)", hsn: "7113", gross_weight: 6.2, net_weight: 5.5, wastage: 8, quantity: 3, status: "in_stock" },
     { item_name: "DEMO - Gold Necklace Temple Design", item_code: "DEMO-G002", barcode: "DEMO890002", category_name: "Necklaces", metal_type: "gold", purity_display: "22K (916)", hsn: "7113", gross_weight: 28.5, net_weight: 25.3, wastage: 12, quantity: 2, status: "in_stock" },
@@ -146,10 +146,10 @@ export async function loadSampleData(base44, ctx, user) {
   summary.inventory = inventoryItems.length;
 
   // 7. PURCHASES (5)
-  const purchaseEntity = base44.asServiceRole.entities.Purchase;
-  const purchaseItemEntity = base44.asServiceRole.entities.PurchaseItem;
-  const invTxnEntity = base44.asServiceRole.entities.InventoryTransaction;
-  const supplierTxnEntity = base44.asServiceRole.entities.SupplierTransaction;
+  const purchaseEntity = appClient.asServiceRole.entities.Purchase;
+  const purchaseItemEntity = appClient.asServiceRole.entities.PurchaseItem;
+  const invTxnEntity = appClient.asServiceRole.entities.InventoryTransaction;
+  const supplierTxnEntity = appClient.asServiceRole.entities.SupplierTransaction;
 
   const purchaseDefs = [
     { supplier: suppliers[0], items: [inventoryItems[0], inventoryItems[1], inventoryItems[2]], date: "2026-08-10", prices: [35000, 165000, 98000] },
@@ -196,10 +196,10 @@ export async function loadSampleData(base44, ctx, user) {
   summary.purchases = purchaseDefs.length;
 
   // 8. BILLS (6: 3 inventory + 3 manual)
-  const billEntity = base44.asServiceRole.entities.Bill;
-  const billItemEntity = base44.asServiceRole.entities.BillItem;
-  const paymentEntity = base44.asServiceRole.entities.Payment;
-  const outstandingEntity = base44.asServiceRole.entities.CustomerOutstanding;
+  const billEntity = appClient.asServiceRole.entities.Bill;
+  const billItemEntity = appClient.asServiceRole.entities.BillItem;
+  const paymentEntity = appClient.asServiceRole.entities.Payment;
+  const outstandingEntity = appClient.asServiceRole.entities.CustomerOutstanding;
 
   const gstConfig = { gst_rate: GST_RATE, cgst_rate: CGST_RATE, sgst_rate: SGST_RATE, igst_rate: GST_RATE };
 
@@ -317,7 +317,7 @@ export async function loadSampleData(base44, ctx, user) {
   summary.bills = 6;
 
   // 9. CUSTOMER ORDERS (3)
-  const orderEntity = base44.asServiceRole.entities.CustomerOrder;
+  const orderEntity = appClient.asServiceRole.entities.CustomerOrder;
   await orderEntity.bulkCreate([
     { order_number: "DEMO-ORD001", customer_id: customers[3].id, customer_name: customers[3].name, required_item: "DEMO - Custom Gold Necklace 30g", design_details: "Temple design with Lakshmi pendant", expected_weight: 30, order_date: "2026-08-20", expected_completion_date: "2026-09-05", karagir_id: karagirs[0].id, karagir_name: karagirs[0].name, status: "IN_PROGRESS" },
     { order_number: "DEMO-ORD002", customer_id: customers[0].id, customer_name: customers[0].name, required_item: "DEMO - Gold Ring with Stone", design_details: "Solitaire ring 18K", expected_weight: 5, order_date: "2026-08-22", expected_completion_date: "2026-09-01", karagir_id: karagirs[0].id, karagir_name: karagirs[0].name, status: "READY" },
@@ -326,7 +326,7 @@ export async function loadSampleData(base44, ctx, user) {
   summary.orders = 3;
 
   // 10. KARAGIR ORDERS (3)
-  const kwoEntity = base44.asServiceRole.entities.KaragirOrder;
+  const kwoEntity = appClient.asServiceRole.entities.KaragirOrder;
   await kwoEntity.bulkCreate([
     { order_number: "DEMO-KWO001", karagir_id: karagirs[0].id, karagir_name: karagirs[0].name, customer_id: customers[3].id, customer_name: customers[3].name, work_description: "DEMO - Temple necklace 30g 22K", item_description: "Gold Necklace", metal_type: "gold", purity_display: "22K (916)", gross_weight: 32, net_weight: 30, quantity: 1, expected_delivery_date: "2026-09-05", labour_charge: 2500, advance_payment: 1000, status: "IN_PROGRESS", order_date: "2026-08-20", notes: "DEMO karagir order" },
     { order_number: "DEMO-KWO002", karagir_id: karagirs[0].id, karagir_name: karagirs[0].name, customer_id: customers[0].id, customer_name: customers[0].name, work_description: "DEMO - Solitaire ring 5g 18K", item_description: "Gold Ring", metal_type: "gold", purity_display: "18K (750)", gross_weight: 6, net_weight: 5, quantity: 1, expected_delivery_date: "2026-09-01", labour_charge: 800, advance_payment: 500, status: "READY", order_date: "2026-08-22", notes: "DEMO karagir order" },
@@ -335,7 +335,7 @@ export async function loadSampleData(base44, ctx, user) {
   summary.karagirOrders = 3;
 
   // 11. RATE HISTORY
-  const rateHistoryEntity = base44.asServiceRole.entities.RateHistory;
+  const rateHistoryEntity = appClient.asServiceRole.entities.RateHistory;
   await rateHistoryEntity.bulkCreate([
     { metal_type: "gold", purity_display: "24K (999)", rate_per_gram: 7000, effective_date: "2026-08-01T00:00:00.000Z", source: "manual", is_manual_override: true, is_active: false, notes: "DEMO historical rate" },
     { metal_type: "gold", purity_display: "24K (999)", rate_per_gram: 7100, effective_date: "2026-08-10T00:00:00.000Z", source: "manual", is_manual_override: true, is_active: false, notes: "DEMO historical rate" },
@@ -346,7 +346,7 @@ export async function loadSampleData(base44, ctx, user) {
   summary.rateHistory = 5;
 
   // 12. NOTIFICATIONS
-  const notifEntity = base44.asServiceRole.entities.Notification;
+  const notifEntity = appClient.asServiceRole.entities.Notification;
   await notifEntity.bulkCreate([
     { type: "customer_due", title: "DEMO - Payment Due Reminder", message: `DEMO - Amit Patel has an outstanding balance. Follow up for payment collection.`, reference_type: "bill", amount: 0, is_read: false, created_date: now },
     { type: "customer_order", title: "DEMO - Order Ready for Delivery", message: "DEMO - Order DEMO-ORD002 is ready. Contact customer for final billing.", reference_type: "order", is_read: false, created_date: now },

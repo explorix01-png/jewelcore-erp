@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { Bell } from "lucide-react";
 
@@ -12,7 +12,7 @@ export default function NotificationBell() {
   useEffect(() => {
     const load = async () => {
       try {
-        const all = await base44.entities.Notification.list("-created_date", 20);
+        const all = await api.entities.Notification.list("-created_date", 20);
         setNotifications(all);
       } catch (e) { /* ignore */ }
     };
@@ -31,7 +31,7 @@ export default function NotificationBell() {
 
   const markAllRead = async () => {
     for (const n of notifications.filter((n) => !n.is_read)) {
-      await base44.entities.Notification.update(n.id, { is_read: true, read_date: new Date().toISOString() }).catch(() => {});
+      await api.entities.Notification.update(n.id, { is_read: true, read_date: new Date().toISOString() }).catch(() => {});
     }
     setNotifications(notifications.map((n) => ({ ...n, is_read: true })));
   };

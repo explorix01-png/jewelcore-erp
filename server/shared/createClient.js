@@ -83,7 +83,7 @@ export async function invokeLLM({ prompt, response_json_schema, file_urls }) {
   }
 
   // Graceful fallback for voice assistant intent
-  if (prompt.includes('JewelCore jewellery ERP voice assistant')) {
+  if (prompt.includes('JewelX jewellery ERP voice assistant')) {
     return {
       intent: 'UNKNOWN',
       reply: 'Voice command received.'

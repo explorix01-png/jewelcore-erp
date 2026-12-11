@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { StatCard, Spinner, Badge, EmptyState } from "@/components/ui/erp";
 import { fmt } from "@/lib/billCalc";
@@ -33,7 +33,7 @@ export default function Dashboard() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await base44.functions.invoke("getDashboardStats", {});
+        const res = await api.functions.invoke("getDashboardStats", {});
         if (res.data?.error) throw new Error(res.data.error);
         setStaticData(res.data);
       } catch (e) {
@@ -49,7 +49,7 @@ export default function Dashboard() {
     (async () => {
       setRangeLoading(true);
       try {
-        const res = await base44.functions.invoke("getDashboardRangeStats", { range });
+        const res = await api.functions.invoke("getDashboardRangeStats", { range });
         if (res.data?.error) throw new Error(res.data.error);
         setRangeData(res.data);
       } catch (e) {
@@ -68,7 +68,7 @@ export default function Dashboard() {
       setTopCustomersLoading(true);
       setTopCustomersError(false);
       try {
-        const res = await base44.functions.invoke("getTopCustomers", { period: topCustomersPeriod });
+        const res = await api.functions.invoke("getTopCustomers", { period: topCustomersPeriod });
         if (res.data?.error) throw new Error(res.data.error);
         if (!ignore) setTopCustomers(res.data.topCustomers || []);
       } catch (e) {

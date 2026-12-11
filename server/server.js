@@ -839,7 +839,7 @@ const server = app.listen(PORT, '0.0.0.0', async () => {
         console.warn('[Seed Admin Warning]', seedErr.message);
       }
     }
-    console.log(`[JewelCore ERP Server] Running on http://localhost:${PORT}`);
+    console.log(`[JewelX Server] Running on http://localhost:${PORT}`);
     console.log(`[Database] PostgreSQL ready (${db.getEngine()})`);
   } catch (err) {
     console.error('[Database Init Error]', err);

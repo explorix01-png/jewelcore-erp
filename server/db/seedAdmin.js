@@ -14,7 +14,7 @@ dotenv.config();
  */
 export async function seedLocalAdmin() {
   const email = (process.env.TEST_ADMIN_EMAIL || 'admin@jewelcore.local').trim().toLowerCase();
-  const rawPassword = process.env.TEST_ADMIN_PASSWORD || 'Admin@JewelCore2026';
+  const rawPassword = process.env.TEST_ADMIN_PASSWORD || 'Admin@JewelX2026';
   const fullName = process.env.TEST_ADMIN_NAME || 'Local Test Admin';
 
   const passwordHash = bcrypt.hashSync(rawPassword, 10);
@@ -212,7 +212,7 @@ export async function seedLocalAdmin() {
 
   // 6. Ensure test cashier account exists
   const cashierEmail = 'cashier@jewelcore.local';
-  const cashierPasswordHash = bcrypt.hashSync('Cashier@JewelCore2026', 10);
+  const cashierPasswordHash = bcrypt.hashSync('Cashier@JewelX2026', 10);
   const cashierUserRes = await db.query('SELECT id FROM _auth_users WHERE email = $1', [cashierEmail]);
   let cashierId;
   if (cashierUserRes.rows.length > 0) {

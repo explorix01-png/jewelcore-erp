@@ -9,12 +9,12 @@ import { str } from '../shared/utils.js';
 const GRAPH_VERSION = 'v18.0';
 
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'manageWhatsApp');
+    const auth = await authorize(appClient, user, 'manageWhatsApp');
     if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
     const { ctx } = auth;
 
@@ -23,7 +23,7 @@ export default async function(req) {
 
     // ---- getStatus: return non-secret config only (no access_token) ----
     if (action === 'getStatus') {
-      const list = await base44.asServiceRole.entities.WhatsAppConfig.list('-created_date', 1);
+      const list = await appClient.asServiceRole.entities.WhatsAppConfig.list('-created_date', 1);
       const c = list[0] || null;
       if (!c) return Response.json({ success: true, configured: false, enabled: false, api_status: 'unconfigured' });
       return Response.json({
@@ -41,7 +41,7 @@ export default async function(req) {
     if (action === 'saveConfig') {
       if (ctx.role !== 'admin') return Response.json({ error: 'Admin only' }, { status: 403 });
       const data = body.data || {};
-      const list = await base44.asServiceRole.entities.WhatsAppConfig.list('-created_date', 1);
+      const list = await appClient.asServiceRole.entities.WhatsAppConfig.list('-created_date', 1);
       const existing = list[0] || null;
 
       const accessToken = str(data.access_token);
@@ -60,12 +60,12 @@ export default async function(req) {
 
       let recordId = existing?.id || '';
       if (existing) {
-        await base44.asServiceRole.entities.WhatsAppConfig.update(existing.id, payload);
+        await appClient.asServiceRole.entities.WhatsAppConfig.update(existing.id, payload);
       } else {
-        const created = await base44.asServiceRole.entities.WhatsAppConfig.create(payload);
+        const created = await appClient.asServiceRole.entities.WhatsAppConfig.create(payload);
         recordId = created.id;
       }
-      await writeAudit(base44, { action: 'update', module: 'settings', record_id: recordId, new_value: { whatsapp: { enabled: payload.enabled, configured } }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      await writeAudit(appClient, { action: 'update', module: 'settings', record_id: recordId, new_value: { whatsapp: { enabled: payload.enabled, configured } }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, configured });
     }
 
@@ -78,14 +78,14 @@ export default async function(req) {
       const documentName = str(body.document_name) || 'Invoice.pdf';
       if (!billId || !phone || !fileUrl) return Response.json({ error: 'bill_id, phone and file_url are required' }, { status: 400 });
 
-      const list = await base44.asServiceRole.entities.WhatsAppConfig.list('-created_date', 1);
+      const list = await appClient.asServiceRole.entities.WhatsAppConfig.list('-created_date', 1);
       const cfg = list[0] || null;
       if (!cfg || !cfg.access_token || !cfg.phone_number_id || !cfg.enabled) {
         return Response.json({ success: false, configured: false, error: 'WhatsApp Cloud API not configured' });
       }
 
       // Log a pending attempt first.
-      const log = await base44.asServiceRole.entities.WhatsAppShare.create({
+      const log = await appClient.asServiceRole.entities.WhatsAppShare.create({
         bill_id: billId,
         bill_number: str(body.bill_number),
         customer_id: str(body.customer_id),
@@ -132,14 +132,14 @@ export default async function(req) {
         const msgJson = await msgRes.json();
         if (!msgRes.ok) throw new Error(msgJson.error?.message || 'Message send failed');
 
-        await base44.asServiceRole.entities.WhatsAppShare.update(log.id, {
+        await appClient.asServiceRole.entities.WhatsAppShare.update(log.id, {
           status: 'sent',
           provider_message_id: msgJson.messages?.[0]?.id || '',
           sent_at: new Date().toISOString(),
         });
         return Response.json({ success: true, status: 'sent', provider_message_id: msgJson.messages?.[0]?.id || '' });
       } catch (e) {
-        await base44.asServiceRole.entities.WhatsAppShare.update(log.id, {
+        await appClient.asServiceRole.entities.WhatsAppShare.update(log.id, {
           status: 'failed',
           error_message: str(e.message).slice(0, 500),
         });

@@ -14,8 +14,8 @@ function generateCompact() {
   return s;
 }
 
-export async function nextBarcode(base44, _ctx) {
-  const existing = await base44.asServiceRole.entities.InventoryItem.list("-created_date", 10000);
+export async function nextBarcode(appClient, _ctx) {
+  const existing = await appClient.asServiceRole.entities.InventoryItem.list("-created_date", 10000);
   const used = new Set((existing || []).map((i) => i.barcode).filter(Boolean));
   let code;
   let attempts = 0;

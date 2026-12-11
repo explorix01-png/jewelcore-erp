@@ -6,12 +6,12 @@ import { num, str } from '../shared/utils.js';
 // Collect Due — single-business with IDEMPOTENCY.
 // Also manages Due Reminders: set, get, and auto-cancel on full collection.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'collectDue');
+    const auth = await authorize(appClient, user, 'collectDue');
     if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
     const { ctx } = auth;
 
@@ -25,20 +25,20 @@ export default async function(req) {
       const billId = str(body.bill_id);
       const reminderDate = str(body.reminder_date);
       if (!billId || !reminderDate) return Response.json({ error: 'Bill ID and reminder date required' }, { status: 400 });
-      const bill = await base44.asServiceRole.entities.Bill.get(billId).catch(() => null);
+      const bill = await appClient.asServiceRole.entities.Bill.get(billId).catch(() => null);
       if (!bill) return Response.json({ error: 'Bill not found' }, { status: 404 });
       if (bill.status !== 'finalized') return Response.json({ error: 'Bill not finalized' }, { status: 400 });
       const due = num(bill.due_amount);
       if (due <= 0) return Response.json({ error: 'No due on this bill' }, { status: 400 });
 
       // Cancel any existing active reminders for this bill
-      const existing = await base44.asServiceRole.entities.DueReminder.filter({ bill_id: billId, status: 'active' }, '-created_date', 50);
+      const existing = await appClient.asServiceRole.entities.DueReminder.filter({ bill_id: billId, status: 'active' }, '-created_date', 50);
       for (const e of existing) {
-        await base44.asServiceRole.entities.DueReminder.update(e.id, { status: 'cancelled' });
+        await appClient.asServiceRole.entities.DueReminder.update(e.id, { status: 'cancelled' });
       }
 
       // Create new reminder
-      await base44.asServiceRole.entities.DueReminder.create({
+      await appClient.asServiceRole.entities.DueReminder.create({
         bill_id: billId, bill_number: bill.bill_number,
         customer_id: bill.customer_id, customer_name: bill.customer_name,
         due_amount: due, due_date: new Date(bill.bill_date).toISOString().slice(0, 10),
@@ -46,7 +46,7 @@ export default async function(req) {
         created_by: user.id,
       });
 
-      await writeAudit(base44, {
+      await writeAudit(appClient, {
         action: 'create', module: 'reminder', record_id: billId,
         new_value: { reminder_date: reminderDate, due_amount: due },
         user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,
@@ -61,7 +61,7 @@ export default async function(req) {
     if (action === 'get_reminders') {
       const billId = str(body.bill_id);
       if (!billId) return Response.json({ error: 'Bill ID required' }, { status: 400 });
-      const reminders = await base44.asServiceRole.entities.DueReminder.filter({ bill_id: billId }, '-created_date', 10);
+      const reminders = await appClient.asServiceRole.entities.DueReminder.filter({ bill_id: billId }, '-created_date', 10);
       return Response.json({ success: true, reminders });
     }
 
@@ -78,7 +78,7 @@ export default async function(req) {
 
     // --- IDEMPOTENCY CHECK ---
     if (str(body.operation_id)) {
-      const existingPay = await base44.asServiceRole.entities.Payment.filter(
+      const existingPay = await appClient.asServiceRole.entities.Payment.filter(
         { operation_id: operationId }, '-created_date', 1
       );
       if (existingPay.length > 0) {
@@ -86,7 +86,7 @@ export default async function(req) {
       }
     }
 
-    const bill = await base44.asServiceRole.entities.Bill.get(billId).catch(() => null);
+    const bill = await appClient.asServiceRole.entities.Bill.get(billId).catch(() => null);
     if (!bill) return Response.json({ error: 'Bill not found' }, { status: 404 });
     if (bill.is_deleted) return Response.json({ error: 'Bill is deleted' }, { status: 400 });
     if (bill.status !== 'finalized') return Response.json({ error: 'Bill not finalized' }, { status: 400 });
@@ -96,7 +96,7 @@ export default async function(req) {
     if (amount <= 0) return Response.json({ error: 'Amount must be > 0' }, { status: 400 });
     if (amount > currentDue) return Response.json({ error: `Amount exceeds due (${currentDue})` }, { status: 400 });
 
-    await base44.asServiceRole.entities.Payment.create({
+    await appClient.asServiceRole.entities.Payment.create({
       bill_id: bill.id, bill_number: bill.bill_number, customer_id: bill.customer_id, customer_name: bill.customer_name,
       amount, payment_mode: mode, payment_date: new Date().toISOString(), reference,
       operation_id: operationId, user_name: user.full_name || user.email || '',
@@ -104,33 +104,33 @@ export default async function(req) {
 
     const newPaid = num(bill.paid_amount) + amount;
     const newDue = currentDue - amount;
-    await base44.asServiceRole.entities.Bill.update(bill.id, { paid_amount: newPaid, due_amount: newDue });
+    await appClient.asServiceRole.entities.Bill.update(bill.id, { paid_amount: newPaid, due_amount: newDue });
 
     // --- DUE REMINDER MANAGEMENT ---
-    const reminders = await base44.asServiceRole.entities.DueReminder.filter({ bill_id: bill.id, status: 'active' }, '-created_date', 50);
+    const reminders = await appClient.asServiceRole.entities.DueReminder.filter({ bill_id: bill.id, status: 'active' }, '-created_date', 50);
     for (const r of reminders) {
       if (newDue <= 0) {
         // Full collection — cancel the reminder
-        await base44.asServiceRole.entities.DueReminder.update(r.id, { status: 'cancelled' });
+        await appClient.asServiceRole.entities.DueReminder.update(r.id, { status: 'cancelled' });
       } else {
         // Partial collection — update the remaining due amount
-        await base44.asServiceRole.entities.DueReminder.update(r.id, { due_amount: newDue });
+        await appClient.asServiceRole.entities.DueReminder.update(r.id, { due_amount: newDue });
       }
     }
 
-    const outs = await base44.asServiceRole.entities.CustomerOutstanding.filter({ bill_id: bill.id });
+    const outs = await appClient.asServiceRole.entities.CustomerOutstanding.filter({ bill_id: bill.id });
     for (const o of outs) {
       if (o.status === 'open' || o.status === 'partial') {
-        await base44.asServiceRole.entities.CustomerOutstanding.update(o.id, { status: newDue <= 0 ? 'paid' : 'partial' });
+        await appClient.asServiceRole.entities.CustomerOutstanding.update(o.id, { status: newDue <= 0 ? 'paid' : 'partial' });
       }
     }
 
-    const cust = await base44.asServiceRole.entities.Customer.get(bill.customer_id).catch(() => null);
+    const cust = await appClient.asServiceRole.entities.Customer.get(bill.customer_id).catch(() => null);
     if (cust) {
-      await base44.asServiceRole.entities.Customer.update(cust.id, { outstanding: Math.max(0, (Number(cust.outstanding) || 0) - amount) });
+      await appClient.asServiceRole.entities.Customer.update(cust.id, { outstanding: Math.max(0, (Number(cust.outstanding) || 0) - amount) });
     }
 
-    await writeAudit(base44, {
+    await writeAudit(appClient, {
       action: 'payment', module: 'bills', record_id: bill.id,
       previous_value: { due: currentDue, paid: num(bill.paid_amount) },
       new_value: { due: newDue, paid: newPaid, amount, mode, operation_id: operationId },

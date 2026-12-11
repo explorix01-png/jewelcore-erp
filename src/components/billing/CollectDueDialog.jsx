@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { fmt } from "@/lib/billCalc";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ export default function CollectDueDialog({ bill, onClose, onDone }) {
     setSaving(true);
     const operationId = `pay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     try {
-      const res = await base44.functions.invoke("collectDue", {
+      const res = await api.functions.invoke("collectDue", {
         bill_id: bill.id, amount: amt, payment_mode: mode, operation_id: operationId,
       });
       const result = res.data;

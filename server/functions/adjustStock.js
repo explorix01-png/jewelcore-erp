@@ -6,12 +6,12 @@ import { calcFineWeight } from '../shared/billCalc.js';
 
 // Adjust Stock — single-business. Only legitimate manual stock change outside transactions.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'adjustStock');
+    const auth = await authorize(appClient, user, 'adjustStock');
     if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
     const { ctx } = auth;
 
@@ -34,7 +34,7 @@ export default async function(req) {
     if (quantity <= 0 && netWeight <= 0) return Response.json({ error: 'Quantity or weight required' }, { status: 400 });
     if (!reason) return Response.json({ error: 'Reason is required for stock adjustment' }, { status: 400 });
 
-    const inv = await base44.asServiceRole.entities.InventoryItem.get(inventoryId).catch(() => null);
+    const inv = await appClient.asServiceRole.entities.InventoryItem.get(inventoryId).catch(() => null);
     if (!inv) return Response.json({ error: 'Inventory item not found' }, { status: 404 });
 
     const prev = Number(inv.quantity) || 0;
@@ -45,13 +45,13 @@ export default async function(req) {
     const newNet = (Number(inv.net_weight) || 0) + sign * netWeight;
 
     const purityValue = Number(inv.purity_value) || 0;
-    await base44.asServiceRole.entities.InventoryItem.update(inv.id, {
+    await appClient.asServiceRole.entities.InventoryItem.update(inv.id, {
       quantity: newQty, gross_weight: newGross, net_weight: newNet,
       fine_weight: calcFineWeight(newNet, purityValue),
       status: newQty <= 0 ? 'out_of_stock' : newQty <= 2 ? 'low_stock' : 'in_stock',
     });
     const fullReason = [reason, supplierName ? `Supplier: ${supplierName}` : '', purchaseRef ? `Purchase: ${purchaseRef}` : ''].filter(Boolean).join(' | ');
-    await base44.asServiceRole.entities.InventoryTransaction.create({
+    await appClient.asServiceRole.entities.InventoryTransaction.create({
       item_id: inv.item_id, item_name: inv.item_name,
       transaction_type: txnTypeOverride || (direction === 'in' ? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT'),
       quantity, gross_weight: grossWeight, net_weight: netWeight,
@@ -59,7 +59,7 @@ export default async function(req) {
       previous_stock: prev, new_stock: newQty, date: new Date().toISOString(), user_name: user.full_name || user.email || '',
     });
 
-    await writeAudit(base44, {
+    await writeAudit(appClient, {
       action: 'stock_adjust', module: 'inventory', record_id: inv.id,
       previous_value: { quantity: prev, gross: inv.gross_weight, net: inv.net_weight },
       new_value: { quantity: newQty, gross: newGross, net: newNet, reason },

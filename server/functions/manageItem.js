@@ -12,12 +12,12 @@ import { calcFineWeight } from '../shared/billCalc.js';
 //
 // Permission: manageItems (admin + staff). Single-business. Duplicate-safe.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'manageItems');
+    const auth = await authorize(appClient, user, 'manageItems');
     if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
     const { ctx } = auth;
 
@@ -55,10 +55,10 @@ export default async function(req) {
       if (stoneWeight > grossWeight) return Response.json({ error: 'Less weight cannot exceed gross weight' }, { status: 400 });
 
       // Resolve category + purity names from masters (single source of truth).
-      const category = await base44.asServiceRole.entities.CategoryMaster.get(categoryId).catch(() => null);
+      const category = await appClient.asServiceRole.entities.CategoryMaster.get(categoryId).catch(() => null);
       if (!category || !category.is_active)
         return Response.json({ error: 'Invalid or inactive category' }, { status: 400 });
-      const purity = await base44.asServiceRole.entities.PurityMaster.get(purityId).catch(() => null);
+      const purity = await appClient.asServiceRole.entities.PurityMaster.get(purityId).catch(() => null);
       if (!purity || !purity.is_active)
         return Response.json({ error: 'Invalid or inactive purity' }, { status: 400 });
       if (purity.metal_type !== metal)
@@ -66,7 +66,7 @@ export default async function(req) {
 
       // --- DUPLICATE PREVENTION (only when Item Code is provided) ---
       if (itemCode) {
-        const dupCode = await base44.asServiceRole.entities.ItemMaster.filter(
+        const dupCode = await appClient.asServiceRole.entities.ItemMaster.filter(
           { item_code: itemCode }, '-created_date', 1
         );
         if (dupCode.length > 0) return Response.json({ error: 'An item with this Item Code already exists' }, { status: 409 });
@@ -74,7 +74,7 @@ export default async function(req) {
 
       if (providedBarcode) {
         if (!isValidBarcode(providedBarcode)) return Response.json({ error: 'Barcode must be 4-5 alphanumeric characters (letters and numbers only, no spaces)' }, { status: 400 });
-        const dupBarcode = await base44.asServiceRole.entities.InventoryItem.filter(
+        const dupBarcode = await appClient.asServiceRole.entities.InventoryItem.filter(
           { barcode: providedBarcode }, '-created_date', 1
         );
         if (dupBarcode.length > 0) return Response.json({ error: 'An item with this Barcode already exists' }, { status: 409 });
@@ -82,14 +82,14 @@ export default async function(req) {
 
       // HUID uniqueness check (if provided)
       if (huid) {
-        const dupHuid = await base44.asServiceRole.entities.InventoryItem.filter(
+        const dupHuid = await appClient.asServiceRole.entities.InventoryItem.filter(
           { huid }, '-created_date', 1
         );
         if (dupHuid.length > 0) return Response.json({ error: 'An item with this HUID already exists' }, { status: 409 });
       }
 
       // --- CREATE ITEM MASTER ---
-      const master = await base44.asServiceRole.entities.ItemMaster.create({
+      const master = await appClient.asServiceRole.entities.ItemMaster.create({
         item_code: itemCode,
         item_name: itemName,
         category_id: categoryId,
@@ -103,12 +103,12 @@ export default async function(req) {
       });
 
       // --- BARCODE (use provided or generate a stable one) ---
-      const barcode = providedBarcode || await nextBarcode(base44);
+      const barcode = providedBarcode || await nextBarcode(appClient);
 
       // --- CREATE INVENTORY ITEM WITH OPENING STOCK ---
       const lowThreshold = num(d.low_stock_threshold);
       const status = quantity <= 0 ? 'out_of_stock' : (lowThreshold > 0 ? (quantity <= lowThreshold ? 'low_stock' : 'in_stock') : (quantity <= 2 ? 'low_stock' : 'in_stock'));
-      const inv = await base44.asServiceRole.entities.InventoryItem.create({
+      const inv = await appClient.asServiceRole.entities.InventoryItem.create({
         item_id: master.id,
         item_name: itemName,
         item_code: itemCode,
@@ -134,7 +134,7 @@ export default async function(req) {
 
       // --- OPENING STOCK TRANSACTION (only if there is actual stock) ---
       if (quantity > 0 || netWeight > 0 || grossWeight > 0) {
-        await base44.asServiceRole.entities.InventoryTransaction.create({
+        await appClient.asServiceRole.entities.InventoryTransaction.create({
           item_id: master.id,
           item_name: itemName,
           transaction_type: 'OPENING_IN',
@@ -151,7 +151,7 @@ export default async function(req) {
         });
       }
 
-      await writeAudit(base44, {
+      await writeAudit(appClient, {
         action: 'create', module: 'inventory', record_id: inv.id,
         new_value: { type: 'item_with_stock', item_id: master.id, item_code: itemCode, quantity, barcode, huid },
         user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,
@@ -169,11 +169,11 @@ export default async function(req) {
       if (!inventoryId) return Response.json({ error: 'Inventory item required' }, { status: 400 });
       const d = body.data || {};
 
-      const inv = await base44.asServiceRole.entities.InventoryItem.get(inventoryId).catch(() => null);
+      const inv = await appClient.asServiceRole.entities.InventoryItem.get(inventoryId).catch(() => null);
       if (!inv) return Response.json({ error: 'Inventory item not found' }, { status: 404 });
 
       const masterId = str(inv.item_id);
-      const master = masterId ? await base44.asServiceRole.entities.ItemMaster.get(masterId).catch(() => null) : null;
+      const master = masterId ? await appClient.asServiceRole.entities.ItemMaster.get(masterId).catch(() => null) : null;
 
       const itemCode = str(d.item_code ?? inv.item_code);
       const itemName = str(d.item_name ?? inv.item_name);
@@ -195,7 +195,7 @@ export default async function(req) {
       // Resolve category + purity if changed.
       let categoryName = inv.category_name;
       if (categoryId) {
-        const category = await base44.asServiceRole.entities.CategoryMaster.get(categoryId).catch(() => null);
+        const category = await appClient.asServiceRole.entities.CategoryMaster.get(categoryId).catch(() => null);
         if (!category) return Response.json({ error: 'Invalid category' }, { status: 400 });
         categoryName = str(category.name);
       }
@@ -203,7 +203,7 @@ export default async function(req) {
       let purityValue = Number(inv.purity_value) || 0;
       let purityChanged = false;
       if (purityId) {
-        const purity = await base44.asServiceRole.entities.PurityMaster.get(purityId).catch(() => null);
+        const purity = await appClient.asServiceRole.entities.PurityMaster.get(purityId).catch(() => null);
         if (!purity) return Response.json({ error: 'Invalid purity' }, { status: 400 });
         purityDisplay = str(purity.display_format);
         purityValue = Number(purity.purity_value) || 0;
@@ -212,7 +212,7 @@ export default async function(req) {
 
       // Duplicate item_code check (exclude self) — only when Item Code is provided.
       if (master && itemCode) {
-        const dupCode = await base44.asServiceRole.entities.ItemMaster.filter(
+        const dupCode = await appClient.asServiceRole.entities.ItemMaster.filter(
           { item_code: itemCode }, '-created_date', 5
         );
         if (dupCode.some((x) => x.id !== master.id)) return Response.json({ error: 'Another item with this Item Code already exists' }, { status: 409 });
@@ -221,7 +221,7 @@ export default async function(req) {
       // Barcode change — validate uniqueness if actually changing.
       let finalBarcode = inv.barcode;
       if (newBarcode && newBarcode !== inv.barcode) {
-        const dupBarcode = await base44.asServiceRole.entities.InventoryItem.filter(
+        const dupBarcode = await appClient.asServiceRole.entities.InventoryItem.filter(
           { barcode: newBarcode }, '-created_date', 5
         );
         if (dupBarcode.some((x) => x.id !== inv.id)) return Response.json({ error: 'Another item with this Barcode already exists' }, { status: 409 });
@@ -232,7 +232,7 @@ export default async function(req) {
       let finalHuid = inv.huid || '';
       if (newHuid !== undefined && newHuid !== (inv.huid || '')) {
         if (newHuid) {
-          const dupHuid = await base44.asServiceRole.entities.InventoryItem.filter(
+          const dupHuid = await appClient.asServiceRole.entities.InventoryItem.filter(
             { huid: newHuid }, '-created_date', 5
           );
           if (dupHuid.some((x) => x.id !== inv.id)) return Response.json({ error: 'Another item with this HUID already exists' }, { status: 409 });
@@ -242,7 +242,7 @@ export default async function(req) {
 
       // --- UPDATE ITEM MASTER ---
       if (master) {
-        await base44.asServiceRole.entities.ItemMaster.update(master.id, {
+        await appClient.asServiceRole.entities.ItemMaster.update(master.id, {
           item_code: itemCode,
           item_name: itemName,
           category_id: categoryId || master.category_id,
@@ -306,12 +306,12 @@ export default async function(req) {
       } else if (purityChanged) {
         invUpdate.fine_weight = calcFineWeight(Number(inv.net_weight) || 0, purityValue);
       }
-      await base44.asServiceRole.entities.InventoryItem.update(inv.id, invUpdate);
+      await appClient.asServiceRole.entities.InventoryItem.update(inv.id, invUpdate);
 
       // --- RECORD MANUAL STOCK CORRECTION TRANSACTION ---
       if (stockCorrection) {
         const dir = stockCorrection.newQty >= stockCorrection.prevQty ? 'IN' : 'OUT';
-        await base44.asServiceRole.entities.InventoryTransaction.create({
+        await appClient.asServiceRole.entities.InventoryTransaction.create({
           item_id: masterId || str(inv.item_id),
           item_name: itemName,
           transaction_type: dir === 'IN' ? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT',
@@ -328,7 +328,7 @@ export default async function(req) {
         });
       }
 
-      await writeAudit(base44, {
+      await writeAudit(appClient, {
         action: 'update', module: 'inventory', record_id: inv.id,
         previous_value: { item_name: inv.item_name, item_code: inv.item_code, hsn: inv.hsn, barcode: inv.barcode, huid: inv.huid, quantity: inv.quantity, gross_weight: inv.gross_weight, net_weight: inv.net_weight },
         new_value: { item_name: itemName, item_code: itemCode, hsn, barcode: finalBarcode, huid: finalHuid, low_stock_threshold: lowThreshold, ...(stockCorrection ? { quantity: stockCorrection.newQty, gross_weight: stockCorrection.newGross, net_weight: stockCorrection.newNet } : {}) },
@@ -345,19 +345,19 @@ export default async function(req) {
     if (action === 'assign_huid_from_code') {
       const inventoryId = str(body.inventory_id);
       if (!inventoryId) return Response.json({ error: 'Inventory item required' }, { status: 400 });
-      const inv = await base44.asServiceRole.entities.InventoryItem.get(inventoryId).catch(() => null);
+      const inv = await appClient.asServiceRole.entities.InventoryItem.get(inventoryId).catch(() => null);
       if (!inv) return Response.json({ error: 'Inventory item not found' }, { status: 404 });
       const itemCode = str(inv.item_code);
       if (!itemCode) return Response.json({ error: 'Item has no Item Code to use as HUID' }, { status: 400 });
 
       // Uniqueness check (exclude self)
-      const dup = await base44.asServiceRole.entities.InventoryItem.filter(
+      const dup = await appClient.asServiceRole.entities.InventoryItem.filter(
         { huid: itemCode }, '-created_date', 5
       );
       if (dup.some((x) => x.id !== inv.id)) return Response.json({ error: 'Another item already uses this HUID' }, { status: 409 });
 
-      await base44.asServiceRole.entities.InventoryItem.update(inv.id, { huid: itemCode });
-      await writeAudit(base44, {
+      await appClient.asServiceRole.entities.InventoryItem.update(inv.id, { huid: itemCode });
+      await writeAudit(appClient, {
         action: 'update', module: 'inventory', record_id: inv.id,
         new_value: { huid: itemCode, source: 'assign_from_code' },
         user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,

@@ -1,15 +1,13 @@
 import { sanitizeInternalPath, isAuthRoute, buildLoginUrl, DEFAULT_AUTH_LANDING } from '@/lib/authReturnTo';
 
-// JewelCore ERP Self-Hosted API Client
-// Independent REST client connecting directly to the local/self-hosted Express server.
+// JewelX API client: REST calls to the JewelX Express server (same origin).
 
 const getToken = () => {
   if (typeof window === 'undefined') return null;
-  const t = localStorage.getItem('token') || localStorage.getItem('base44_access_token') || null;
+  const t = localStorage.getItem('token') || null;
   // Guard against corrupted or oversized storage values
   if (t && (typeof t !== 'string' || t.length > 2048 || t === 'null' || t === 'undefined')) {
     localStorage.removeItem('token');
-    localStorage.removeItem('base44_access_token');
     return null;
   }
   return t;
@@ -19,11 +17,8 @@ const setToken = (token) => {
   if (typeof window === 'undefined') return;
   if (token && typeof token === 'string' && token !== 'null' && token !== 'undefined') {
     localStorage.setItem('token', token);
-    localStorage.setItem('base44_access_token', token);
   } else {
     localStorage.removeItem('token');
-    localStorage.removeItem('base44_access_token');
-    localStorage.removeItem('jewelcore_access_token');
   }
 };
 
@@ -296,5 +291,4 @@ export const client = {
 };
 
 export const api = client;
-export const base44 = client;
 export default client;

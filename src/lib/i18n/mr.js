@@ -1,4 +1,4 @@
-// Marathi translations for JewelCore ERP
+// Marathi translations for JewelX
 
 export const mr = {
     "nav.dashboard": "डॅशबोर्ड",

@@ -8,9 +8,9 @@ import crypto from 'node:crypto';
 // Onboard Shop — creates a new isolated jewellery business (tenant).
 // Creates ShopSettings, admin ShopMembership, and default master configurations.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json();
@@ -90,7 +90,7 @@ export default async function(req) {
       applicable_from: new Date().toISOString().slice(0, 10),
     });
 
-    await writeAudit(base44, {
+    await writeAudit(appClient, {
       action: 'onboard', module: 'shop', record_id: shop.id,
       new_value: { shop_name: shopName, owner: str(body.owner_name), tenant_id: shopId },
       user_id: user.id, user_name: user.full_name || user.email || '', user_role: 'admin',

@@ -1,4 +1,4 @@
-// English translations for JewelCore ERP
+// English translations for JewelX
 
 export const en = {
     // Navigation

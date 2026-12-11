@@ -5,12 +5,12 @@ const MAX_BILLS_PER_QUERY = 10000;
 // `bill_date` is always stored as a full UTC ISO string, so the text
 // comparison in the entity filter orders correctly. The entity filter takes
 // one operator per field, so any upper bound is applied by the caller.
-export function createBillRepository(base44) {
+export function createBillRepository(appClient) {
   return {
     maxRows: MAX_BILLS_PER_QUERY,
 
     findFinalizedSince(startIso) {
-      return base44.asServiceRole.entities.Bill.filter(
+      return appClient.asServiceRole.entities.Bill.filter(
         {
           status: 'finalized',
           is_deleted: { $ne: true },

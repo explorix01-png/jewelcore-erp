@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { usePermission } from "@/lib/permissions";
 import { PageHeader, Spinner, EmptyState, Badge, TableShell, StatCard } from "@/components/ui/erp";
@@ -53,16 +53,16 @@ export default function Inventory() {
   const load = async () => {
     setLoading(true);
     try {
-      setItems(await base44.entities.InventoryItem.filter({ metal_type: metal, is_archived: false }, "-updated_date", 500));
+      setItems(await api.entities.InventoryItem.filter({ metal_type: metal, is_archived: false }, "-updated_date", 500));
     } finally { setLoading(false); }
   };
 
   useEffect(() => {
     (async () => {
-      base44.entities.ShopSettings.list("-created_date", 1).then((s) => setSettings(s[0] || null)).catch(() => {});
+      api.entities.ShopSettings.list("-created_date", 1).then((s) => setSettings(s[0] || null)).catch(() => {});
       if (!backfilled.current) {
         backfilled.current = true;
-        try { await base44.functions.invoke("manageInventory", { action: "backfill" }); } catch (e) { /* permission or transient — ignore */ }
+        try { await api.functions.invoke("manageInventory", { action: "backfill" }); } catch (e) { /* permission or transient — ignore */ }
       }
       await load();
     })();
@@ -108,7 +108,7 @@ export default function Inventory() {
     if (!window.confirm(`Delete ${bulk.selectedCount} selected inventory item(s)? This will permanently remove the items and their stock movement history. This cannot be undone.`)) return;
     setDeleting(true);
     try {
-      const res = await base44.functions.invoke("manageInventory", { action: "bulk_delete", ids: bulk.selectedArray });
+      const res = await api.functions.invoke("manageInventory", { action: "bulk_delete", ids: bulk.selectedArray });
       if (!res.data?.success) { alert(res.data?.error || "Bulk delete failed"); return; }
       setBulkResult(res.data);
       bulk.clear();
@@ -130,12 +130,12 @@ export default function Inventory() {
 
     // 2. Query backend database if not in active state (e.g. silver item scanned while on gold view, or beyond 500 items)
     try {
-      let results = await base44.entities.InventoryItem.filter({ barcode: cleanCode, is_archived: false }, "-updated_date", 1);
+      let results = await api.entities.InventoryItem.filter({ barcode: cleanCode, is_archived: false }, "-updated_date", 1);
       if (!results || results.length === 0) {
-        results = await base44.entities.InventoryItem.filter({ item_code: cleanCode, is_archived: false }, "-updated_date", 1);
+        results = await api.entities.InventoryItem.filter({ item_code: cleanCode, is_archived: false }, "-updated_date", 1);
       }
       if (!results || results.length === 0) {
-        results = await base44.entities.InventoryItem.filter({ huid: cleanCode, is_archived: false }, "-updated_date", 1);
+        results = await api.entities.InventoryItem.filter({ huid: cleanCode, is_archived: false }, "-updated_date", 1);
       }
 
       if (results && results.length > 0) {
@@ -368,7 +368,7 @@ function HistoryDialog({ item, onClose }) {
   useEffect(() => {
     if (!item) return;
     setLoading(true);
-    base44.entities.InventoryTransaction.filter({ item_id: item.item_id }, "-date", 100)
+    api.entities.InventoryTransaction.filter({ item_id: item.item_id }, "-date", 100)
       .then(setTxns).finally(() => setLoading(false));
   }, [item]);
   if (!item) return null;
@@ -406,7 +406,7 @@ function DeleteConfirmDialog({ item, onClose, onDone }) {
   const doDelete = async () => {
     setSaving(true);
     try {
-      const res = await base44.functions.invoke("manageInventory", { action: "delete_permanent", id: item.id });
+      const res = await api.functions.invoke("manageInventory", { action: "delete_permanent", id: item.id });
       if (!res.data?.success) { alert(res.data?.error || t("inv.errDelete")); setSaving(false); return; }
       onDone(); onClose();
     } catch (e) { alert(e.message); setSaving(false); }
@@ -447,7 +447,7 @@ function BarcodeDialog({ item, onClose, onDone, settings }) {
   const generate = async () => {
     setGenerating(true);
     try {
-      const res = await base44.functions.invoke("manageInventory", { action: "generate_barcode", id: item.id });
+      const res = await api.functions.invoke("manageInventory", { action: "generate_barcode", id: item.id });
       if (res.data?.success) { onDone(); }
       else alert(res.data?.error || "Generate failed");
     } catch (e) { alert(e.message); }
@@ -456,7 +456,7 @@ function BarcodeDialog({ item, onClose, onDone, settings }) {
   const saveDesc = async () => {
     setSavingDesc(true);
     try {
-      const res = await base44.functions.invoke("manageInventory", { action: "edit_metadata", id: item.id, data: { description: desc } });
+      const res = await api.functions.invoke("manageInventory", { action: "edit_metadata", id: item.id, data: { description: desc } });
       if (res.data?.success) { onDone(); }
       else alert(res.data?.error || "Update failed");
     } catch (e) { alert(e.message); }
@@ -530,7 +530,7 @@ function StockInDialog({ item, onClose, onDone }) {
     setSaving(true);
     try {
       const isPurchase = reason === "purchase" || !!purchaseRef;
-      const res = await base44.functions.invoke("adjustStock", {
+      const res = await api.functions.invoke("adjustStock", {
         inventory_id: item.id, direction: "in",
         quantity: Number(quantity),
         gross_weight: Number(grossWeight), net_weight: Number(netWeight),

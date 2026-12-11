@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { usePermission } from "@/lib/permissions";
@@ -42,10 +42,10 @@ export default function RateManagement() {
     setLoading(true);
     try {
       const [s, goldPur, silverPur, hist] = await Promise.all([
-        base44.entities.ShopSettings.list("-created_date", 1),
-        base44.entities.PurityMaster.filter({ is_active: true, metal_type: "gold" }, "purity_value", 50),
-        base44.entities.PurityMaster.filter({ is_active: true, metal_type: "silver" }, "purity_value", 50),
-        base44.entities.RateHistory.list("-effective_date", 100),
+        api.entities.ShopSettings.list("-created_date", 1),
+        api.entities.PurityMaster.filter({ is_active: true, metal_type: "gold" }, "purity_value", 50),
+        api.entities.PurityMaster.filter({ is_active: true, metal_type: "silver" }, "purity_value", 50),
+        api.entities.RateHistory.list("-effective_date", 100),
       ]);
       const st = s[0] || null;
       setSettings(st);
@@ -88,7 +88,7 @@ export default function RateManagement() {
     }
     setSaving(true);
     try {
-      const res = await base44.functions.invoke("changeRate", {
+      const res = await api.functions.invoke("changeRate", {
         gold_24k_rate: Number(rate24k),
         silver_rate: Number(silver999),
       });

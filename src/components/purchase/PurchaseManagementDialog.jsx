@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { calcBill, calcPurityRate, fmt, fmtNum } from "@/lib/billCalc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,10 +50,10 @@ export default function PurchaseManagementDialog({ open, onClose, onDone, editPu
     (async () => {
       try {
         const [sups, purs, gst, rt] = await Promise.all([
-          base44.entities.Supplier.list("-created_date", 200).catch(() => []),
-          base44.entities.PurityMaster.filter({ is_active: true }).catch(() => []),
-          base44.entities.GSTConfig.filter({ is_active: true }, "-created_date", 5).catch(() => []),
-          base44.entities.RateHistory.filter({ is_active: true }, "-effective_date", 100).catch(() => []),
+          api.entities.Supplier.list("-created_date", 200).catch(() => []),
+          api.entities.PurityMaster.filter({ is_active: true }).catch(() => []),
+          api.entities.GSTConfig.filter({ is_active: true }, "-created_date", 5).catch(() => []),
+          api.entities.RateHistory.filter({ is_active: true }, "-effective_date", 100).catch(() => []),
         ]);
         const safeSups = Array.isArray(sups) ? sups : [];
         const safePurs = Array.isArray(purs) ? purs : [];
@@ -342,9 +342,9 @@ export default function PurchaseManagementDialog({ open, onClose, onDone, editPu
       };
       let res;
       if (editPurchase) {
-        res = await base44.functions.invoke("finalizePurchase", { ...payload, action: "edit", purchase_id: editPurchase.id });
+        res = await api.functions.invoke("finalizePurchase", { ...payload, action: "edit", purchase_id: editPurchase.id });
       } else {
-        res = await base44.functions.invoke("finalizePurchase", payload);
+        res = await api.functions.invoke("finalizePurchase", payload);
       }
       const result = res.data;
       if (!result.success) { alert(result.error || "Purchase failed"); return; }

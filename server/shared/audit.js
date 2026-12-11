@@ -1,8 +1,8 @@
 // Server-only audit writer. Uses service role so it bypasses RLS
 // (client ActivityLog.create/update/delete is denied at the data layer).
-export async function writeAudit(base44, entry) {
+export async function writeAudit(appClient, entry) {
   try {
-    await base44.asServiceRole.entities.ActivityLog.create({
+    await appClient.asServiceRole.entities.ActivityLog.create({
       action: entry.action,
       module: entry.module,
       record_id: entry.record_id || "",

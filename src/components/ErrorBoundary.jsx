@@ -13,7 +13,7 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error("JewelCore ERP ErrorBoundary caught an error:", error, errorInfo);
+    console.error("JewelX ErrorBoundary caught an error:", error, errorInfo);
     this.setState({ errorInfo });
   }
 

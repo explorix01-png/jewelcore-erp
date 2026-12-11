@@ -3,10 +3,10 @@ import { resolveTenant } from '../shared/tenant.js';
 
 export default async function(req) {
   try {
-    const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
+    const appClient = createClientFromRequest(req);
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-    const ctx = await resolveTenant(base44, user);
+    const ctx = await resolveTenant(appClient, user);
     if (!ctx) return Response.json({ error: "No role assigned" }, { status: 403 });
 
     const body = await req.json().catch(() => ({}));
@@ -24,8 +24,8 @@ export default async function(req) {
 
     // Fetch bills & items server-side with tenant isolation
     const [bills, billItems] = await Promise.all([
-      base44.asServiceRole.entities.Bill.list("-bill_date", 5000),
-      base44.asServiceRole.entities.BillItem.list("-created_date", 10000).catch(() => []),
+      appClient.asServiceRole.entities.Bill.list("-bill_date", 5000),
+      appClient.asServiceRole.entities.BillItem.list("-created_date", 10000).catch(() => []),
     ]);
 
     const activeBills = bills.filter(b => b.status === "finalized" && !b.is_deleted);

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useAuth } from "@/lib/AuthContext";
 import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ export default function Onboarding() {
     if (!shop.shop_name) { alert("Shop name is required"); return; }
     setSaving(true);
     try {
-      const res = await base44.functions.invoke("onboardShop", shop);
+      const res = await api.functions.invoke("onboardShop", shop);
       if (res.data?.success) {
         setStep(2);
       } else {
@@ -49,11 +49,11 @@ export default function Onboarding() {
     if (!rate24k || Number(rate24k) <= 0) { alert("24K gold rate is required"); return; }
     setSaving(true);
     try {
-      await base44.functions.invoke("changeRate", {
+      await api.functions.invoke("changeRate", {
         gold_24k_rate: Number(rate24k),
         silver_rate: Number(silverRate) || 0,
       });
-      await base44.functions.invoke("manageSettings", {
+      await api.functions.invoke("manageSettings", {
         action: "update",
         data: { onboarding_completed: true },
       });

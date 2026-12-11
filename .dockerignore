@@ -7,7 +7,6 @@ npm-debug.log
 .env.*.local
 dist
 server/data/pglite_db
-server/data/base44_export
 uploads/*
 !uploads/.gitkeep
 docs

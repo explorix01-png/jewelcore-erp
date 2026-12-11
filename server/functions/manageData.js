@@ -62,22 +62,22 @@ const BACKUP_ENTITIES = [
 
 // ── Dependency-aware deletion helpers ──
 
-async function deleteBillCascade(base44, billId) {
-  const bill = await base44.asServiceRole.entities.Bill.get(billId).catch(() => null);
+async function deleteBillCascade(appClient, billId) {
+  const bill = await appClient.asServiceRole.entities.Bill.get(billId).catch(() => null);
   if (!bill) return { deleted: false, reason: 'Bill not found' };
 
-  const billItems = await base44.asServiceRole.entities.BillItem.filter({ bill_id: billId }, '-created_date', 500);
+  const billItems = await appClient.asServiceRole.entities.BillItem.filter({ bill_id: billId }, '-created_date', 500);
 
   // Restore inventory if inventory-sourced bill
   if (bill.bill_source === 'inventory') {
     for (const bi of billItems) {
       if (!bi.item_id) continue;
-      const invItems = await base44.asServiceRole.entities.InventoryItem.filter({ item_id: str(bi.item_id) }, '-updated_date', 1);
+      const invItems = await appClient.asServiceRole.entities.InventoryItem.filter({ item_id: str(bi.item_id) }, '-updated_date', 1);
       if (invItems.length > 0) {
         const inv = invItems[0];
         const prevQty = Number(inv.quantity) || 0;
         const newQty = prevQty + num(bi.quantity);
-        await base44.asServiceRole.entities.InventoryItem.update(inv.id, {
+        await appClient.asServiceRole.entities.InventoryItem.update(inv.id, {
           quantity: newQty,
           gross_weight: (Number(inv.gross_weight) || 0) + num(bi.gross_weight),
           net_weight: (Number(inv.net_weight) || 0) + num(bi.net_weight),
@@ -88,41 +88,41 @@ async function deleteBillCascade(base44, billId) {
   }
 
   // Delete dependent records
-  await base44.asServiceRole.entities.InventoryTransaction.deleteMany({ reference_type: 'bill', reference_id: billId }).catch(() => {});
-  await base44.asServiceRole.entities.Payment.deleteMany({ bill_id: billId }).catch(() => {});
-  await base44.asServiceRole.entities.CustomerOutstanding.deleteMany({ bill_id: billId }).catch(() => {});
-  await base44.asServiceRole.entities.BillItem.deleteMany({ bill_id: billId }).catch(() => {});
+  await appClient.asServiceRole.entities.InventoryTransaction.deleteMany({ reference_type: 'bill', reference_id: billId }).catch(() => {});
+  await appClient.asServiceRole.entities.Payment.deleteMany({ bill_id: billId }).catch(() => {});
+  await appClient.asServiceRole.entities.CustomerOutstanding.deleteMany({ bill_id: billId }).catch(() => {});
+  await appClient.asServiceRole.entities.BillItem.deleteMany({ bill_id: billId }).catch(() => {});
 
   // Update customer outstanding
   if (bill.customer_id && num(bill.due_amount) > 0) {
-    const cust = await base44.asServiceRole.entities.Customer.get(bill.customer_id).catch(() => null);
+    const cust = await appClient.asServiceRole.entities.Customer.get(bill.customer_id).catch(() => null);
     if (cust) {
-      await base44.asServiceRole.entities.Customer.update(cust.id, {
+      await appClient.asServiceRole.entities.Customer.update(cust.id, {
         outstanding: Math.max(0, (Number(cust.outstanding) || 0) - num(bill.due_amount)),
       }).catch(() => {});
     }
   }
 
   // Delete the bill
-  await base44.asServiceRole.entities.Bill.delete(billId);
+  await appClient.asServiceRole.entities.Bill.delete(billId);
   return { deleted: true };
 }
 
-async function deletePurchaseCascade(base44, purchaseId) {
-  const purchase = await base44.asServiceRole.entities.Purchase.get(purchaseId).catch(() => null);
+async function deletePurchaseCascade(appClient, purchaseId) {
+  const purchase = await appClient.asServiceRole.entities.Purchase.get(purchaseId).catch(() => null);
   if (!purchase) return { deleted: false, reason: 'Purchase not found' };
 
-  const purchaseItems = await base44.asServiceRole.entities.PurchaseItem.filter({ purchase_id: purchaseId }, '-created_date', 500);
+  const purchaseItems = await appClient.asServiceRole.entities.PurchaseItem.filter({ purchase_id: purchaseId }, '-created_date', 500);
 
   // Reverse inventory (subtract what was added)
   for (const pi of purchaseItems) {
     if (!pi.item_id) continue;
-    const invItems = await base44.asServiceRole.entities.InventoryItem.filter({ item_id: str(pi.item_id) }, '-updated_date', 1);
+    const invItems = await appClient.asServiceRole.entities.InventoryItem.filter({ item_id: str(pi.item_id) }, '-updated_date', 1);
     if (invItems.length > 0) {
       const inv = invItems[0];
       const prevQty = Number(inv.quantity) || 0;
       const newQty = Math.max(0, prevQty - num(pi.quantity));
-      await base44.asServiceRole.entities.InventoryItem.update(inv.id, {
+      await appClient.asServiceRole.entities.InventoryItem.update(inv.id, {
         quantity: newQty,
         gross_weight: Math.max(0, (Number(inv.gross_weight) || 0) - num(pi.gross_weight)),
         net_weight: Math.max(0, (Number(inv.net_weight) || 0) - num(pi.net_weight)),
@@ -132,80 +132,80 @@ async function deletePurchaseCascade(base44, purchaseId) {
   }
 
   // Delete dependent records
-  await base44.asServiceRole.entities.InventoryTransaction.deleteMany({ reference_type: 'purchase', reference_id: purchaseId }).catch(() => {});
-  await base44.asServiceRole.entities.SupplierTransaction.deleteMany({ reference_type: 'purchase', reference_id: purchaseId }).catch(() => {});
-  await base44.asServiceRole.entities.PurchaseItem.deleteMany({ purchase_id: purchaseId }).catch(() => {});
+  await appClient.asServiceRole.entities.InventoryTransaction.deleteMany({ reference_type: 'purchase', reference_id: purchaseId }).catch(() => {});
+  await appClient.asServiceRole.entities.SupplierTransaction.deleteMany({ reference_type: 'purchase', reference_id: purchaseId }).catch(() => {});
+  await appClient.asServiceRole.entities.PurchaseItem.deleteMany({ purchase_id: purchaseId }).catch(() => {});
 
   // Update supplier outstanding
   if (purchase.supplier_id && num(purchase.total_amount) > 0) {
-    const supplier = await base44.asServiceRole.entities.Supplier.get(purchase.supplier_id).catch(() => null);
+    const supplier = await appClient.asServiceRole.entities.Supplier.get(purchase.supplier_id).catch(() => null);
     if (supplier) {
-      await base44.asServiceRole.entities.Supplier.update(supplier.id, {
+      await appClient.asServiceRole.entities.Supplier.update(supplier.id, {
         outstanding: Math.max(0, (Number(supplier.outstanding) || 0) - num(purchase.total_amount)),
       }).catch(() => {});
     }
   }
 
   // Delete the purchase
-  await base44.asServiceRole.entities.Purchase.delete(purchaseId);
+  await appClient.asServiceRole.entities.Purchase.delete(purchaseId);
   return { deleted: true };
 }
 
-async function deleteCustomerCheck(base44, customerId) {
-  const bills = await base44.asServiceRole.entities.Bill.filter({ customer_id: customerId }, '-created_date', 1);
+async function deleteCustomerCheck(appClient, customerId) {
+  const bills = await appClient.asServiceRole.entities.Bill.filter({ customer_id: customerId }, '-created_date', 1);
   if (bills.length > 0) return { deleted: false, reason: `Customer has ${bills.length} bill(s). Delete the bills first.` };
-  const orders = await base44.asServiceRole.entities.CustomerOrder.filter({ customer_id: customerId }, '-created_date', 1);
+  const orders = await appClient.asServiceRole.entities.CustomerOrder.filter({ customer_id: customerId }, '-created_date', 1);
   if (orders.length > 0) return { deleted: false, reason: `Customer has ${orders.length} order(s). Delete the orders first.` };
-  const outstanding = await base44.asServiceRole.entities.CustomerOutstanding.filter({ customer_id: customerId }, '-created_date', 1);
+  const outstanding = await appClient.asServiceRole.entities.CustomerOutstanding.filter({ customer_id: customerId }, '-created_date', 1);
   if (outstanding.length > 0) return { deleted: false, reason: `Customer has ${outstanding.length} outstanding record(s).` };
-  await base44.asServiceRole.entities.Customer.delete(customerId);
+  await appClient.asServiceRole.entities.Customer.delete(customerId);
   return { deleted: true };
 }
 
-async function deleteSupplierCheck(base44, supplierId) {
-  const purchases = await base44.asServiceRole.entities.Purchase.filter({ supplier_id: supplierId }, '-created_date', 1);
+async function deleteSupplierCheck(appClient, supplierId) {
+  const purchases = await appClient.asServiceRole.entities.Purchase.filter({ supplier_id: supplierId }, '-created_date', 1);
   if (purchases.length > 0) return { deleted: false, reason: `Supplier has ${purchases.length} purchase(s). Delete the purchases first.` };
-  const transactions = await base44.asServiceRole.entities.SupplierTransaction.filter({ supplier_id: supplierId }, '-created_date', 1);
+  const transactions = await appClient.asServiceRole.entities.SupplierTransaction.filter({ supplier_id: supplierId }, '-created_date', 1);
   if (transactions.length > 0) return { deleted: false, reason: `Supplier has ${transactions.length} transaction(s).` };
-  await base44.asServiceRole.entities.Supplier.delete(supplierId);
+  await appClient.asServiceRole.entities.Supplier.delete(supplierId);
   return { deleted: true };
 }
 
-async function deleteInventoryItemCheck(base44, itemId) {
-  const inv = await base44.asServiceRole.entities.InventoryItem.get(itemId).catch(() => null);
+async function deleteInventoryItemCheck(appClient, itemId) {
+  const inv = await appClient.asServiceRole.entities.InventoryItem.get(itemId).catch(() => null);
   if (!inv) return { deleted: false, reason: 'Item not found' };
   const masterId = str(inv.item_id);
 
-  const billItems = await base44.asServiceRole.entities.BillItem.filter({ item_id: masterId }, '-created_date', 1);
+  const billItems = await appClient.asServiceRole.entities.BillItem.filter({ item_id: masterId }, '-created_date', 1);
   if (billItems.length > 0) return { deleted: false, reason: `Item has ${billItems.length} bill item(s). Delete the bills first.` };
-  const purchaseItems = await base44.asServiceRole.entities.PurchaseItem.filter({ item_id: masterId }, '-created_date', 1);
+  const purchaseItems = await appClient.asServiceRole.entities.PurchaseItem.filter({ item_id: masterId }, '-created_date', 1);
   if (purchaseItems.length > 0) return { deleted: false, reason: `Item has ${purchaseItems.length} purchase item(s). Delete the purchases first.` };
 
-  await base44.asServiceRole.entities.InventoryItem.delete(itemId);
-  if (masterId) await base44.asServiceRole.entities.ItemMaster.delete(masterId).catch(() => {});
-  await base44.asServiceRole.entities.InventoryTransaction.deleteMany({ item_id: masterId || itemId }).catch(() => {});
+  await appClient.asServiceRole.entities.InventoryItem.delete(itemId);
+  if (masterId) await appClient.asServiceRole.entities.ItemMaster.delete(masterId).catch(() => {});
+  await appClient.asServiceRole.entities.InventoryTransaction.deleteMany({ item_id: masterId || itemId }).catch(() => {});
   return { deleted: true };
 }
 
 // Dispatch deletion by entity type
-async function deleteRecord(base44, entityName, id) {
-  if (entityName === 'Bill') return deleteBillCascade(base44, id);
-  if (entityName === 'Purchase') return deletePurchaseCascade(base44, id);
-  if (entityName === 'Customer') return deleteCustomerCheck(base44, id);
-  if (entityName === 'Supplier') return deleteSupplierCheck(base44, id);
-  if (entityName === 'InventoryItem') return deleteInventoryItemCheck(base44, id);
+async function deleteRecord(appClient, entityName, id) {
+  if (entityName === 'Bill') return deleteBillCascade(appClient, id);
+  if (entityName === 'Purchase') return deletePurchaseCascade(appClient, id);
+  if (entityName === 'Customer') return deleteCustomerCheck(appClient, id);
+  if (entityName === 'Supplier') return deleteSupplierCheck(appClient, id);
+  if (entityName === 'InventoryItem') return deleteInventoryItemCheck(appClient, id);
   // Simple delete for all other entities
-  await base44.asServiceRole.entities[entityName].delete(id);
+  await appClient.asServiceRole.entities[entityName].delete(id);
   return { deleted: true };
 }
 
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'manageData');
+    const auth = await authorize(appClient, user, 'manageData');
     if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
     const { ctx } = auth;
 
@@ -217,7 +217,7 @@ export default async function(req) {
       const counts = {};
       for (const [key, entityName] of Object.entries(DELETABLE_ENTITIES)) {
         try {
-          const records = await base44.asServiceRole.entities[entityName].list('-created_date', 10000);
+          const records = await appClient.asServiceRole.entities[entityName].list('-created_date', 10000);
           counts[key] = records.length;
         } catch (e) { counts[key] = 0; }
       }
@@ -229,7 +229,7 @@ export default async function(req) {
       const target = str(body.target);
       const entityName = DELETABLE_ENTITIES[target];
       if (!entityName) return Response.json({ error: 'Invalid target' }, { status: 400 });
-      const records = await base44.asServiceRole.entities[entityName].list('-created_date', 5000);
+      const records = await appClient.asServiceRole.entities[entityName].list('-created_date', 5000);
       const items = records.map(r => ({
         id: r.id,
         label: r.name || r.item_name || r.bill_number || r.purchase_number || r.order_number || r.return_number || r.exchange_number || r.title || r.item_code || r.supplier_code || r.customer_code || r.id,
@@ -250,12 +250,12 @@ export default async function(req) {
       const blocked = [];
       for (const id of ids) {
         try {
-          const res = await deleteRecord(base44, entityName, id);
+          const res = await deleteRecord(appClient, entityName, id);
           if (res.deleted) deletedCount++;
           else blocked.push({ id, reason: res.reason });
         } catch (e) { blocked.push({ id, reason: e.message }); }
       }
-      await writeAudit(base44, {
+      await writeAudit(appClient, {
         action: 'delete_selected', module: 'data', new_value: { entity: entityName, deleted: deletedCount, blocked: blocked.length },
         reason: `Deleted ${deletedCount} ${entityName} record(s)`, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,
       });
@@ -270,19 +270,19 @@ export default async function(req) {
       if (!entityName) return Response.json({ error: 'Invalid target' }, { status: 400 });
       if (confirmation !== 'DELETE') return Response.json({ error: 'Type DELETE to confirm' }, { status: 400 });
 
-      const records = await base44.asServiceRole.entities[entityName].list('-created_date', 10000);
+      const records = await appClient.asServiceRole.entities[entityName].list('-created_date', 10000);
       if (records.length === 0) return Response.json({ success: true, deleted: 0, blocked: [] });
 
       let deletedCount = 0;
       const blocked = [];
       for (const r of records) {
         try {
-          const res = await deleteRecord(base44, entityName, r.id);
+          const res = await deleteRecord(appClient, entityName, r.id);
           if (res.deleted) deletedCount++;
           else blocked.push({ id: r.id, reason: res.reason });
         } catch (e) { blocked.push({ id: r.id, reason: e.message }); }
       }
-      await writeAudit(base44, {
+      await writeAudit(appClient, {
         action: 'delete_all_module', module: 'data', new_value: { entity: entityName, deleted: deletedCount, blocked: blocked.length },
         reason: `Deleted all ${entityName} (${deletedCount} records)`, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,
       });
@@ -296,23 +296,23 @@ export default async function(req) {
 
       const summary = {};
       // 1. Delete all bills (with inventory restoration)
-      const bills = await base44.asServiceRole.entities.Bill.list('-created_date', 10000);
-      for (const bill of bills) { try { await deleteBillCascade(base44, bill.id); } catch (e) {} }
+      const bills = await appClient.asServiceRole.entities.Bill.list('-created_date', 10000);
+      for (const bill of bills) { try { await deleteBillCascade(appClient, bill.id); } catch (e) {} }
       summary.bills = bills.length;
       // 2. Delete all purchases (with inventory reversal)
-      const purchases = await base44.asServiceRole.entities.Purchase.list('-created_date', 10000);
-      for (const pur of purchases) { try { await deletePurchaseCascade(base44, pur.id); } catch (e) {} }
+      const purchases = await appClient.asServiceRole.entities.Purchase.list('-created_date', 10000);
+      for (const pur of purchases) { try { await deletePurchaseCascade(appClient, pur.id); } catch (e) {} }
       summary.purchases = purchases.length;
       // 3. Delete remaining transactional entities
       const remaining = ['ExchangeTransaction', 'ReturnTransaction', 'CustomerOutstanding', 'KaragirOrder', 'CustomerOrder', 'SupplierTransaction', 'InventoryTransaction', 'InventoryItem', 'ItemMaster', 'Customer', 'Supplier', 'Karagir', 'RateHistory', 'Notification'];
       for (const entityName of remaining) {
         try {
-          const recs = await base44.asServiceRole.entities[entityName].list('-created_date', 10000);
-          await base44.asServiceRole.entities[entityName].deleteMany({});
+          const recs = await appClient.asServiceRole.entities[entityName].list('-created_date', 10000);
+          await appClient.asServiceRole.entities[entityName].deleteMany({});
           summary[entityName] = recs.length;
         } catch (e) { summary[entityName] = `error: ${e.message}`; }
       }
-      await writeAudit(base44, {
+      await writeAudit(appClient, {
         action: 'clear_business_data', module: 'data', new_value: summary, reason: 'Cleared all business data',
         user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role,
       });
@@ -332,7 +332,7 @@ export default async function(req) {
         Karagir: { type: 'object', properties: { name: { type: 'string' }, mobile: { type: 'string' }, address: { type: 'string' }, specialization: { type: 'string' }, notes: { type: 'string' } }, required: ['name'] },
         ItemMaster: { type: 'object', properties: { item_code: { type: 'string' }, item_name: { type: 'string' }, category_name: { type: 'string' }, metal_type: { type: 'string' }, purity_display: { type: 'string' }, hsn: { type: 'string' } }, required: ['item_code', 'item_name', 'metal_type'] },
       };
-      const result = await base44.asServiceRole.integrations.Core.ExtractDataFromUploadedFile({ file_url: fileUrl, json_schema: schemas[entityName] });
+      const result = await appClient.asServiceRole.integrations.Core.ExtractDataFromUploadedFile({ file_url: fileUrl, json_schema: schemas[entityName] });
       return Response.json({ success: true, records: result.output || [] });
     }
 
@@ -342,9 +342,9 @@ export default async function(req) {
       if (!IMPORTABLE_ENTITIES.includes(entityName)) return Response.json({ error: 'Import not supported for this entity' }, { status: 400 });
       const records = Array.isArray(body.records) ? body.records : [];
       if (records.length === 0) return Response.json({ error: 'No records to import' }, { status: 400 });
-      const entity = base44.asServiceRole.entities[entityName];
+      const entity = appClient.asServiceRole.entities[entityName];
       const created = await entity.bulkCreate(records.slice(0, 500));
-      await writeAudit(base44, { action: 'import', module: 'data', new_value: { entity: entityName, count: created.length }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      await writeAudit(appClient, { action: 'import', module: 'data', new_value: { entity: entityName, count: created.length }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, imported: created.length });
     }
 
@@ -352,9 +352,9 @@ export default async function(req) {
     if (action === 'export') {
       const entityName = str(body.entity);
       if (!EXPORTABLE_ENTITIES.includes(entityName)) return Response.json({ error: 'Export not supported for this entity' }, { status: 400 });
-      const records = await base44.asServiceRole.entities[entityName].list('-created_date', 5000);
+      const records = await appClient.asServiceRole.entities[entityName].list('-created_date', 5000);
       const safe = records.map(r => { const { created_by_id, ...rest } = r; return rest; });
-      await writeAudit(base44, { action: 'export', module: 'data', new_value: { entity: entityName, count: safe.length }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      await writeAudit(appClient, { action: 'export', module: 'data', new_value: { entity: entityName, count: safe.length }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, entity: entityName, records: safe, count: safe.length });
     }
 
@@ -363,13 +363,13 @@ export default async function(req) {
       const data = {}; const counts = {};
       for (const entityName of BACKUP_ENTITIES) {
         try {
-          const records = await base44.asServiceRole.entities[entityName].list('-created_date', 10000);
+          const records = await appClient.asServiceRole.entities[entityName].list('-created_date', 10000);
           const safe = records.map(r => { const { created_by_id, ...rest } = r; return rest; });
           data[entityName] = safe; counts[entityName] = safe.length;
         } catch (e) { data[entityName] = []; counts[entityName] = 0; }
       }
       const backup = { version: '1.0', backup_date: new Date().toISOString(), created_by: user.full_name || user.email || '', shop_name: ctx.shop?.shop_name || '', counts, data };
-      await writeAudit(base44, { action: 'backup', module: 'data', new_value: counts, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      await writeAudit(appClient, { action: 'backup', module: 'data', new_value: counts, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, backup });
     }
 
@@ -386,28 +386,28 @@ export default async function(req) {
         if (!Array.isArray(records) || records.length === 0) { results[entityName] = 0; continue; }
         try {
           const stamped = records.map(r => { const { id, created_date, updated_date, created_by_id, ...fields } = r; return fields; });
-          await base44.asServiceRole.entities[entityName].bulkCreate(stamped);
+          await appClient.asServiceRole.entities[entityName].bulkCreate(stamped);
           results[entityName] = stamped.length;
         } catch (e) { results[entityName] = `error: ${e.message}`; }
       }
-      await writeAudit(base44, { action: 'restore', module: 'data', new_value: results, reason: 'Backup restore', user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      await writeAudit(appClient, { action: 'restore', module: 'data', new_value: results, reason: 'Backup restore', user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, results });
     }
 
     // ── LOAD SAMPLE DATA ──
     if (action === 'loadSampleData') {
-      const existingCustomers = await base44.asServiceRole.entities.Customer.list('-created_date', 500);
+      const existingCustomers = await appClient.asServiceRole.entities.Customer.list('-created_date', 500);
       const hasDemo = existingCustomers.some(c => c.name && c.name.includes('DEMO'));
       if (hasDemo) return Response.json({ error: 'Sample data already exists. Clear it first before loading again.' }, { status: 400 });
-      const summary = await loadSampleData(base44, ctx, user);
-      await writeAudit(base44, { action: 'loadSampleData', module: 'data', new_value: summary, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      const summary = await loadSampleData(appClient, ctx, user);
+      await writeAudit(appClient, { action: 'loadSampleData', module: 'data', new_value: summary, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, summary });
     }
 
     // ── CLEAR SAMPLE DATA ──
     if (action === 'clearSampleData') {
-      const results = await clearSampleData(base44, ctx);
-      await writeAudit(base44, { action: 'clearSampleData', module: 'data', new_value: results, reason: 'Clear demo data', user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      const results = await clearSampleData(appClient, ctx);
+      await writeAudit(appClient, { action: 'clearSampleData', module: 'data', new_value: results, reason: 'Clear demo data', user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, results });
     }
 

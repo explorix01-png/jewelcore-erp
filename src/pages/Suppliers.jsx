@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { PageHeader, Spinner, Badge, TableShell, StatCard } from "@/components/ui/erp";
 import { fmt } from "@/lib/billCalc";
@@ -28,7 +28,7 @@ export default function Suppliers() {
   const load = async () => {
     setLoading(true);
     try {
-      const data = await base44.entities.Supplier.list("-created_date", 200);
+      const data = await api.entities.Supplier.list("-created_date", 200);
       setSuppliers(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Failed to load suppliers:", err);
@@ -60,7 +60,7 @@ export default function Suppliers() {
     if (!window.confirm(`Delete ${bulk.selectedCount} selected supplier(s)? Suppliers with purchases or transactions will be skipped.`)) return;
     setDeleting(true);
     try {
-      const res = await base44.functions.invoke("manageSupplier", { action: "bulk_delete", ids: bulk.selectedArray });
+      const res = await api.functions.invoke("manageSupplier", { action: "bulk_delete", ids: bulk.selectedArray });
       if (!res.data?.success) { alert(res.data?.error || "Bulk delete failed"); return; }
       setBulkResult(res.data);
       bulk.clear();
@@ -75,10 +75,10 @@ export default function Suppliers() {
   const save = async (data) => {
     try {
       if (editing) {
-        const res = await base44.functions.invoke("manageSupplier", { action: "update", id: editing.id, data });
+        const res = await api.functions.invoke("manageSupplier", { action: "update", id: editing.id, data });
         if (!res.data?.success) { alert(res.data?.error || "Update failed"); return; }
       } else {
-        const res = await base44.functions.invoke("manageSupplier", { action: "create", data });
+        const res = await api.functions.invoke("manageSupplier", { action: "create", data });
         if (!res.data?.success) { alert(res.data?.error || "Create failed"); return; }
       }
       setOpen(false);
@@ -92,7 +92,7 @@ export default function Suppliers() {
   const deletePermanent = async (s) => {
     if (!confirm(`Permanently delete supplier "${s.name}"? This cannot be undone.`)) return;
     try {
-      const res = await base44.functions.invoke("manageSupplier", { action: "delete_permanent", id: s.id });
+      const res = await api.functions.invoke("manageSupplier", { action: "delete_permanent", id: s.id });
       if (!res.data?.success) { alert(res.data?.error || "Delete failed"); return; }
       alert("Supplier deleted permanently.");
       load();

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -17,9 +17,9 @@ export default function PurchaseItemPicker({ open, onClose, onPick, metal }) {
 
   const reload = () => {
     if (metal) {
-      base44.entities.ItemMaster.filter({ is_active: true, metal_type: metal }, "-created_date", 500).then(setItems);
+      api.entities.ItemMaster.filter({ is_active: true, metal_type: metal }, "-created_date", 500).then(setItems);
     } else {
-      base44.entities.ItemMaster.filter({ is_active: true }, "-created_date", 500).then(setItems);
+      api.entities.ItemMaster.filter({ is_active: true }, "-created_date", 500).then(setItems);
     }
   };
 

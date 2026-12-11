@@ -187,7 +187,7 @@ export default function BarcodeSettings({ settings, onChange, canEdit }) {
               <div className="w-1/2 h-full p-2 flex flex-col justify-between items-stretch text-left border-r border-dashed border-slate-500 relative">
                 <div className="w-full">
                   <div className="font-extrabold text-[9px] uppercase truncate w-full tracking-wider text-slate-900">
-                    {settings.shop_name || "JEWELCORE"}
+                    {settings.shop_name || "JEWELX"}
                   </div>
                   <div className="text-[10px] font-bold text-slate-800 truncate w-full mt-0.5">
                     Gold Ring Test

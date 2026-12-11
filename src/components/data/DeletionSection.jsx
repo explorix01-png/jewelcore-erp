@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -68,7 +68,7 @@ export default function DeletionSection() {
   const loadCounts = useCallback(async () => {
     setLoadingCounts(true);
     try {
-      const res = await base44.functions.invoke("manageData", { action: "getCounts" });
+      const res = await api.functions.invoke("manageData", { action: "getCounts" });
       if (res.data?.success) setCounts(res.data.counts || {});
     } catch (e) { console.error("Failed to load counts", e); }
     finally { setLoadingCounts(false); }
@@ -83,7 +83,7 @@ export default function DeletionSection() {
     if (!moduleKey) { setRecords([]); return; }
     setLoadingRecords(true);
     try {
-      const res = await base44.functions.invoke("manageData", { action: "getRecords", target: moduleKey });
+      const res = await api.functions.invoke("manageData", { action: "getRecords", target: moduleKey });
       if (res.data?.success) setRecords(res.data.records || []);
       else setRecords([]);
     } catch (e) { setRecords([]); }
@@ -108,7 +108,7 @@ export default function DeletionSection() {
     if (!window.confirm(`Delete ${count} selected record(s) permanently? This cannot be undone.`)) return;
     setDeleting(true); setResult(null);
     try {
-      const res = await base44.functions.invoke("manageData", { action: "deleteSelected", target: selModule, ids: Array.from(selectedIds) });
+      const res = await api.functions.invoke("manageData", { action: "deleteSelected", target: selModule, ids: Array.from(selectedIds) });
       if (!res.data?.success) { setResult({ error: res.data?.error || "Delete failed" }); return; }
       setResult({ deleted: res.data.deleted, blocked: res.data.blocked || [] });
       await loadRecords(selModule);
@@ -125,7 +125,7 @@ export default function DeletionSection() {
     if (!window.confirm(`This will permanently delete all ${count} record(s). This cannot be undone.`)) return;
     setAllDeleting(true); setAllResult(null);
     try {
-      const res = await base44.functions.invoke("manageData", { action: "deleteAllModule", target: allModule, confirmation: allConfirm });
+      const res = await api.functions.invoke("manageData", { action: "deleteAllModule", target: allModule, confirmation: allConfirm });
       if (!res.data?.success) { setAllResult({ error: res.data?.error || "Delete failed" }); return; }
       setAllResult({ deleted: res.data.deleted, blocked: res.data.blocked || [] });
       setAllConfirm("");
@@ -139,7 +139,7 @@ export default function DeletionSection() {
     if (!window.confirm("This will permanently delete ALL business data. This CANNOT be undone.")) return;
     setClearing(true); setClearResult(null);
     try {
-      const res = await base44.functions.invoke("manageData", { action: "clearBusinessData", confirmation: clearConfirm });
+      const res = await api.functions.invoke("manageData", { action: "clearBusinessData", confirmation: clearConfirm });
       if (!res.data?.success) { setClearResult({ error: res.data?.error || "Clear failed" }); return; }
       setClearResult({ summary: res.data.summary });
       setClearConfirm("");

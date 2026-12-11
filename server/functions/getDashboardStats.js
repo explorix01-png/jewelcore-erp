@@ -7,24 +7,24 @@ import { resolveTenant } from '../shared/tenant.js';
 // downloads the raw bill/inventory/customer datasets.
 export default async function(req) {
   try {
-    const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
+    const appClient = createClientFromRequest(req);
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-    const ctx = await resolveTenant(base44, user);
+    const ctx = await resolveTenant(appClient, user);
     if (!ctx) return Response.json({ error: "No role assigned" }, { status: 403 });
 
     // Parallel server-side fetches — high limits ensure complete totals.
     const [bills, billItems, goldInv, silverInv, customers, outstanding, purchases, orders, karagirs, settingsList] = await Promise.all([
-      base44.asServiceRole.entities.Bill.list("-bill_date", 10000),
-      base44.asServiceRole.entities.BillItem.list("-created_date", 20000).catch(() => []),
-      base44.asServiceRole.entities.InventoryItem.filter({ metal_type: "gold", is_archived: false }, "-updated_date", 10000),
-      base44.asServiceRole.entities.InventoryItem.filter({ metal_type: "silver", is_archived: false }, "-updated_date", 10000),
-      base44.asServiceRole.entities.Customer.list("-created_date", 10000),
-      base44.asServiceRole.entities.CustomerOutstanding.filter({ status: "open" }, "-created_date", 10000),
-      base44.asServiceRole.entities.Purchase.list("-purchase_date", 10000),
-      base44.asServiceRole.entities.CustomerOrder.list("-created_date", 10000),
-      base44.asServiceRole.entities.Karagir.list("-created_date", 10000),
-      base44.asServiceRole.entities.ShopSettings.list("-created_date", 1),
+      appClient.asServiceRole.entities.Bill.list("-bill_date", 10000),
+      appClient.asServiceRole.entities.BillItem.list("-created_date", 20000).catch(() => []),
+      appClient.asServiceRole.entities.InventoryItem.filter({ metal_type: "gold", is_archived: false }, "-updated_date", 10000),
+      appClient.asServiceRole.entities.InventoryItem.filter({ metal_type: "silver", is_archived: false }, "-updated_date", 10000),
+      appClient.asServiceRole.entities.Customer.list("-created_date", 10000),
+      appClient.asServiceRole.entities.CustomerOutstanding.filter({ status: "open" }, "-created_date", 10000),
+      appClient.asServiceRole.entities.Purchase.list("-purchase_date", 10000),
+      appClient.asServiceRole.entities.CustomerOrder.list("-created_date", 10000),
+      appClient.asServiceRole.entities.Karagir.list("-created_date", 10000),
+      appClient.asServiceRole.entities.ShopSettings.list("-created_date", 1),
     ]);
 
     const settings = settingsList[0] || null;

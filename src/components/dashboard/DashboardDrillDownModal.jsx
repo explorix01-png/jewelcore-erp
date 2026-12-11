@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { fmt, fmtNum } from "@/lib/billCalc";
 import { Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -25,7 +25,7 @@ export default function DashboardDrillDownModal({ metric, subRange, onClose }) {
     (async () => {
       setLoading(true);
       try {
-        const res = await base44.functions.invoke("getDashboardDrillDown", {
+        const res = await api.functions.invoke("getDashboardDrillDown", {
           metric,
           range: subRange || "monthly",
         });

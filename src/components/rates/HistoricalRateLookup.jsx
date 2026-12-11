@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { fmt } from "@/lib/billCalc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +19,7 @@ export default function HistoricalRateLookup({ open, onClose, onSelectRateForDat
     setLoading(true);
     setError(null);
     try {
-      const res = await base44.functions.invoke("getEffectiveRates", { date: targetDate });
+      const res = await api.functions.invoke("getEffectiveRates", { date: targetDate });
       if (res.data?.error || !res.data?.success) {
         setError(res.data?.error || "No rate is configured for the selected date.");
         setResult(null);

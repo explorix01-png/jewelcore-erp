@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { usePermission } from "@/lib/permissions";
 import { useT } from "@/lib/i18n";
 import { createRecognition, recognitionSupported, speak, stopSpeaking } from "@/lib/voice/speech";
@@ -77,7 +77,7 @@ export function useVoiceAssistant() {
     if (!canAny(mod)) { say(t("voice.noAccess")); return; }
     setStatus("processing");
     try {
-      const res = await base44.functions.invoke("voiceAssistant", { action: "query", query_type: queryType, lang });
+      const res = await api.functions.invoke("voiceAssistant", { action: "query", query_type: queryType, lang });
       await say(res.data?.reply || t("voice.noData"));
     } catch { await say(t("voice.noData")); }
   }, [canAny, t, say, lang]);
@@ -167,7 +167,7 @@ export function useVoiceAssistant() {
         return;
       }
       if (matched?.kind === "entity") {
-        const res = await base44.functions.invoke("voiceAssistant", {
+        const res = await api.functions.invoke("voiceAssistant", {
           action: "resolve",
           resolve_type: matched.entityType,
           name: matched.name
@@ -218,7 +218,7 @@ export function useVoiceAssistant() {
         return;
       }
       // destructive or arbitrary phrasing → backend understand
-      const res = await base44.functions.invoke("voiceAssistant", { action: "understand", transcript: text, lang });
+      const res = await api.functions.invoke("voiceAssistant", { action: "understand", transcript: text, lang });
       if (!res.data) { await say(t("voice.unknown")); return; }
       await dispatchUnderstood(res.data);
     } catch (e) {
@@ -275,14 +275,14 @@ export function useVoiceAssistant() {
     setStatus("processing");
     try {
       if ((c.target === "item" || c.target === "category" || c.target === "purity" || c.target === "gst") && c.matches[0]) {
-        await base44.functions.invoke("manageMaster", { action: "delete", entity: c.target, id: c.matches[0].id });
+        await api.functions.invoke("manageMaster", { action: "delete", entity: c.target, id: c.matches[0].id });
         await say(t("voice.archived"));
       } else if (c.target === "supplier" && c.matches[0]) {
-        await base44.functions.invoke("manageSupplier", { action: "delete", id: c.matches[0].id });
+        await api.functions.invoke("manageSupplier", { action: "delete", id: c.matches[0].id });
         await say(t("voice.archived"));
       } else if (c.target === "bill" && c.bill_number) {
-        const bills = await base44.entities.Bill.filter({ bill_number: c.bill_number, is_deleted: { $ne: true } }, "-created_date", 1);
-        if (bills[0]) { await base44.functions.invoke("cancelBill", { bill_id: bills[0].id, reason: "Voice assistant" }); await say(t("voice.cancelled")); }
+        const bills = await api.entities.Bill.filter({ bill_number: c.bill_number, is_deleted: { $ne: true } }, "-created_date", 1);
+        if (bills[0]) { await api.functions.invoke("cancelBill", { bill_id: bills[0].id, reason: "Voice assistant" }); await say(t("voice.cancelled")); }
         else await say(t("voice.billNotFound"));
       } else if (c.target === "stock") {
         if (canAny("inventory")) { navigate("/inventory/gold"); await say(t("voice.stockManual")); }

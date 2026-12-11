@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 
 // Normalize an Indian mobile number to the WhatsApp wa.me format (digits only, no +).
 //   9876543210      -> 919876543210
@@ -68,8 +68,8 @@ export async function shareWhatsAppManual({ phone, message, pdfBlob, fileName })
 // configured, the backend returns { configured: false } and the caller falls back.
 export async function sendWhatsAppViaCloudApi({ bill, customer, phone, message, pdfBlob, fileName }) {
   if (!pdfBlob) throw new Error("PDF is required for Cloud API sending");
-  const { file_url } = await base44.integrations.Core.UploadFile({ file: new File([pdfBlob], fileName, { type: "application/pdf" }) });
-  const res = await base44.functions.invoke("manageWhatsApp", {
+  const { file_url } = await api.integrations.Core.UploadFile({ file: new File([pdfBlob], fileName, { type: "application/pdf" }) });
+  const res = await api.functions.invoke("manageWhatsApp", {
     action: "send",
     bill_id: bill.id,
     bill_number: bill.bill_number,
@@ -86,7 +86,7 @@ export async function sendWhatsAppViaCloudApi({ bill, customer, phone, message, 
 // Fetch the WhatsApp configuration status (configured / not, enabled, default message).
 export async function getWhatsAppStatus() {
   try {
-    const res = await base44.functions.invoke("manageWhatsApp", { action: "getStatus" });
+    const res = await api.functions.invoke("manageWhatsApp", { action: "getStatus" });
     return res.data;
   } catch { return { configured: false, enabled: false }; }
 }

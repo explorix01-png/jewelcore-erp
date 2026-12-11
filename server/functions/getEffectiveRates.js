@@ -8,13 +8,13 @@ import { resolveEffectiveRates, RateResolutionError } from '../services/rateReso
 // (e.g. a historical bill date). Body: { date?: "YYYY-MM-DD" }.
 // The resolution rules live in services/rateResolverService.js.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me().catch(() => null);
+    const user = await appClient.auth.me().catch(() => null);
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json().catch(() => ({}));
-    const result = await resolveEffectiveRates(createRateRepository(base44), body.date || body.bill_date);
+    const result = await resolveEffectiveRates(createRateRepository(appClient), body.date || body.bill_date);
     return Response.json(result);
   } catch (error) {
     if (error instanceof RateResolutionError) {

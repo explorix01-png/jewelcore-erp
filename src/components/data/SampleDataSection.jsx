@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Sparkles, Trash2, CheckCircle } from "lucide-react";
 
@@ -14,7 +14,7 @@ export default function SampleDataSection() {
     setLoading(true);
     setSummary(null);
     try {
-      const res = await base44.functions.invoke("manageData", { action: "loadSampleData" });
+      const res = await api.functions.invoke("manageData", { action: "loadSampleData" });
       if (!res.data?.success) { alert(res.data?.error || "Failed to load sample data"); return; }
       setSummary(res.data.summary);
     } catch (e) { alert("Failed: " + e.message); }
@@ -26,7 +26,7 @@ export default function SampleDataSection() {
     setClearing(true);
     setClearResult(null);
     try {
-      const res = await base44.functions.invoke("manageData", { action: "clearSampleData" });
+      const res = await api.functions.invoke("manageData", { action: "clearSampleData" });
       if (!res.data?.success) { alert(res.data?.error || "Failed to clear sample data"); return; }
       setClearResult(res.data.results);
     } catch (e) { alert("Failed: " + e.message); }

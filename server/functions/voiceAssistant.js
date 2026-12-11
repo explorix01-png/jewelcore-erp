@@ -15,20 +15,20 @@ import { str } from '../shared/utils.js';
 // Execution of any mutation is delegated to the existing authorized business
 // functions (manageMaster, cancelBill, adjustStock, ...) which enforce their own auth.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
-    const ctx = await resolveTenant(base44, user);
+    const ctx = await resolveTenant(appClient, user);
     if (!ctx) return Response.json({ error: 'No active shop membership' }, { status: 403 });
 
     const body = await req.json().catch(() => ({}));
     const action = str(body.action);
     const lang = ['en', 'hi', 'mr'].includes(str(body.lang)) ? str(body.lang) : 'en';
 
-    if (action === 'query') return Response.json(await runQuery(base44, ctx, str(body.query_type), lang));
-    if (action === 'resolve') return Response.json(await resolveEntity(base44, ctx, str(body.resolve_type), str(body.name)));
-    if (action === 'understand') return Response.json(await understand(base44, ctx, str(body.transcript), lang));
+    if (action === 'query') return Response.json(await runQuery(appClient, ctx, str(body.query_type), lang));
+    if (action === 'resolve') return Response.json(await resolveEntity(appClient, ctx, str(body.resolve_type), str(body.name)));
+    if (action === 'understand') return Response.json(await understand(appClient, ctx, str(body.transcript), lang));
 
     return Response.json({ error: 'Unknown action' }, { status: 400 });
   } catch (error) {
@@ -37,7 +37,7 @@ export default async function(req) {
 }
 
 // --- LLM intent parsing + server-side resolution (one round trip) ---
-async function understand(base44, ctx, transcript, lang) {
+async function understand(appClient, ctx, transcript, lang) {
   const text = (transcript || '').trim();
   if (!text) return { intent: 'UNKNOWN', reply: loc(lang, 'noSpeech') };
 
@@ -65,7 +65,7 @@ async function understand(base44, ctx, transcript, lang) {
   };
 
   const prompt = [
-    'You are the intent parser for the JewelCore jewellery ERP voice assistant.',
+    'You are the intent parser for the JewelX jewellery ERP voice assistant.',
     'Parse the user spoken command (it may be English, Hindi, Marathi, or a natural mix of these, e.g. "ABC customer cha bill dakhav").',
     'Respond in the user language (' + langName(lang) + ').',
     '',
@@ -90,7 +90,7 @@ async function understand(base44, ctx, transcript, lang) {
 
   let parsed;
   try {
-    const res = await base44.asServiceRole.integrations.Core.InvokeLLM({
+    const res = await appClient.asServiceRole.integrations.Core.InvokeLLM({
       prompt: prompt,
       response_json_schema: schema,
     });
@@ -105,21 +105,21 @@ async function understand(base44, ctx, transcript, lang) {
   const out = { intent: intent, reply: reply, params: params };
 
   if (intent === 'OPEN_CUSTOMER' || intent === 'OPEN_CUSTOMER_BILLS') {
-    out.matches = await resolveEntity(base44, ctx, 'customer', params.customer_name || '');
+    out.matches = await resolveEntity(appClient, ctx, 'customer', params.customer_name || '');
   } else if (intent === 'FIND_ITEM') {
-    out.matches = await resolveEntity(base44, ctx, 'item', params.item_name || '');
+    out.matches = await resolveEntity(appClient, ctx, 'item', params.item_name || '');
   } else if (intent === 'FIND_SUPPLIER') {
-    out.matches = await resolveEntity(base44, ctx, 'supplier', params.supplier_name || '');
+    out.matches = await resolveEntity(appClient, ctx, 'supplier', params.supplier_name || '');
   } else if (intent === 'QUERY') {
-    out.query_result = await runQuery(base44, ctx, params.query_type || '', lang);
+    out.query_result = await runQuery(appClient, ctx, params.query_type || '', lang);
   } else if (intent === 'DESTRUCTIVE') {
     const t = params.target || '';
     if (t === 'item' || t === 'category' || t === 'purity') {
-      out.matches = await resolveEntity(base44, ctx, t, params.name || '');
+      out.matches = await resolveEntity(appClient, ctx, t, params.name || '');
     } else if (t === 'gst') {
-      out.matches = await resolveEntity(base44, ctx, 'gst', params.name || '');
+      out.matches = await resolveEntity(appClient, ctx, 'gst', params.name || '');
     } else if (t === 'supplier') {
-      out.matches = await resolveEntity(base44, ctx, 'supplier', params.name || '');
+      out.matches = await resolveEntity(appClient, ctx, 'supplier', params.name || '');
     } else if (t === 'bill') {
       out.bill_number = params.name || '';
     }
@@ -130,24 +130,24 @@ async function understand(base44, ctx, transcript, lang) {
 }
 
 // --- Entity resolution by name fragment (tenant-scoped, case-insensitive) ---
-async function resolveEntity(base44, ctx, type, name) {
+async function resolveEntity(appClient, ctx, type, name) {
   const q = (name || '').trim().toLowerCase();
   if (!q) return { matches: [] };
   // single-business: no tenant scoping needed
   let rows = [];
   try {
     if (type === 'customer') {
-      rows = await base44.asServiceRole.entities.Customer.filter({ is_deleted: false }, '-created_date', 50);
+      rows = await appClient.asServiceRole.entities.Customer.filter({ is_deleted: false }, '-created_date', 50);
     } else if (type === 'item') {
-      rows = await base44.asServiceRole.entities.InventoryItem.filter({ is_archived: false }, '-created_date', 80);
+      rows = await appClient.asServiceRole.entities.InventoryItem.filter({ is_archived: false }, '-created_date', 80);
     } else if (type === 'supplier') {
-      rows = await base44.asServiceRole.entities.Supplier.filter({}, '-created_date', 50);
+      rows = await appClient.asServiceRole.entities.Supplier.filter({}, '-created_date', 50);
     } else if (type === 'category') {
-      rows = await base44.asServiceRole.entities.CategoryMaster.filter({ is_active: true }, '-created_date', 50);
+      rows = await appClient.asServiceRole.entities.CategoryMaster.filter({ is_active: true }, '-created_date', 50);
     } else if (type === 'purity') {
-      rows = await base44.asServiceRole.entities.PurityMaster.filter({ is_active: true }, '-created_date', 50);
+      rows = await appClient.asServiceRole.entities.PurityMaster.filter({ is_active: true }, '-created_date', 50);
     } else if (type === 'gst') {
-      rows = await base44.asServiceRole.entities.GSTConfig.filter({ is_active: true }, '-created_date', 20);
+      rows = await appClient.asServiceRole.entities.GSTConfig.filter({ is_active: true }, '-created_date', 20);
     }
   } catch (e) { return { matches: [] }; }
 
@@ -178,69 +178,69 @@ function scoreMatch(field, q) {
 }
 
 // --- Informational queries against real tenant data ---
-async function runQuery(base44, ctx, queryType, lang) {
+async function runQuery(appClient, ctx, queryType, lang) {
   // single-business: no tenant scoping needed
   const cur = function (n) { return '\u20B9' + Number(n || 0).toLocaleString('en-IN'); };
   try {
     if (queryType === 'today_sales') {
-      const bills = await base44.asServiceRole.entities.Bill.filter({ status: 'finalized' }, '-bill_date', 300);
+      const bills = await appClient.asServiceRole.entities.Bill.filter({ status: 'finalized' }, '-bill_date', 300);
       const today = new Date().toLocaleDateString('en-CA');
       let total = 0;
       for (const b of bills) if (String(b.bill_date || '').slice(0, 10) === today) total += Number(b.total_amount || 0);
       return { value: total, reply: loc(lang, 'todaySales', cur(total)) };
     }
     if (queryType === 'monthly_sales') {
-      const bills = await base44.asServiceRole.entities.Bill.filter({ status: 'finalized' }, '-bill_date', 500);
+      const bills = await appClient.asServiceRole.entities.Bill.filter({ status: 'finalized' }, '-bill_date', 500);
       const m = new Date().toLocaleString('en-CA', { year: 'numeric', month: '2-digit' });
       let total = 0;
       for (const b of bills) if (String(b.bill_date || '').slice(0, 7) === m) total += Number(b.total_amount || 0);
       return { value: total, reply: loc(lang, 'monthlySales', cur(total)) };
     }
     if (queryType === 'low_stock') {
-      const rows = await base44.asServiceRole.entities.InventoryItem.filter({ is_archived: false }, '-created_date', 300);
+      const rows = await appClient.asServiceRole.entities.InventoryItem.filter({ is_archived: false }, '-created_date', 300);
       const items = rows.filter(function (r) { return r.status === 'low_stock'; });
       return { value: items.length, reply: loc(lang, 'lowStock', items.length) };
     }
     if (queryType === 'out_of_stock') {
-      const rows = await base44.asServiceRole.entities.InventoryItem.filter({ is_archived: false }, '-created_date', 300);
+      const rows = await appClient.asServiceRole.entities.InventoryItem.filter({ is_archived: false }, '-created_date', 300);
       const items = rows.filter(function (r) { return r.status === 'out_of_stock'; });
       return { value: items.length, reply: loc(lang, 'outOfStock', items.length) };
     }
     if (queryType === 'pending_payments') {
-      const rows = await base44.asServiceRole.entities.CustomerOutstanding.filter({ status: 'open' }, '-created_date', 300);
+      const rows = await appClient.asServiceRole.entities.CustomerOutstanding.filter({ status: 'open' }, '-created_date', 300);
       let total = 0;
       for (const r of rows) total += Number(r.amount || 0);
       return { value: total, reply: loc(lang, 'pendingPayments', cur(total)) };
     }
     if (queryType === 'due_bills') {
-      const bills = await base44.asServiceRole.entities.Bill.filter({ status: 'finalized' }, '-bill_date', 300);
+      const bills = await appClient.asServiceRole.entities.Bill.filter({ status: 'finalized' }, '-bill_date', 300);
       let count = 0;
       for (const b of bills) if (Number(b.due_amount || 0) > 0) count++;
       return { value: count, reply: loc(lang, 'dueBills', count) };
     }
     if (queryType === 'customer_count') {
-      const rows = await base44.asServiceRole.entities.Customer.filter({ is_deleted: false }, '-created_date', 500);
+      const rows = await appClient.asServiceRole.entities.Customer.filter({ is_deleted: false }, '-created_date', 500);
       return { value: rows.length, reply: loc(lang, 'customerCount', rows.length) };
     }
     if (queryType === 'supplier_outstanding') {
-      const rows = await base44.asServiceRole.entities.Supplier.filter({}, '-created_date', 200);
+      const rows = await appClient.asServiceRole.entities.Supplier.filter({}, '-created_date', 200);
       const list = rows.filter(function (r) { return Number(r.outstanding || 0) > 0; });
       let total = 0;
       for (const r of list) total += Number(r.outstanding || 0);
       return { value: list.length, reply: loc(lang, 'supplierOutstanding', list.length, cur(total)) };
     }
     if (queryType === 'gold_item_count') {
-      const rows = await base44.asServiceRole.entities.InventoryItem.filter({ is_archived: false, metal_type: 'gold' }, '-created_date', 300);
+      const rows = await appClient.asServiceRole.entities.InventoryItem.filter({ is_archived: false, metal_type: 'gold' }, '-created_date', 300);
       const inStock = rows.filter(function (r) { return r.status !== 'out_of_stock'; }).length;
       return { value: inStock, reply: loc(lang, 'goldCount', inStock) };
     }
     if (queryType === 'silver_item_count') {
-      const rows = await base44.asServiceRole.entities.InventoryItem.filter({ is_archived: false, metal_type: 'silver' }, '-created_date', 300);
+      const rows = await appClient.asServiceRole.entities.InventoryItem.filter({ is_archived: false, metal_type: 'silver' }, '-created_date', 300);
       const inStock = rows.filter(function (r) { return r.status !== 'out_of_stock'; }).length;
       return { value: inStock, reply: loc(lang, 'silverCount', inStock) };
     }
     if (queryType === 'recent_bills') {
-      const bills = await base44.asServiceRole.entities.Bill.filter({ status: 'finalized' }, '-bill_date', 5);
+      const bills = await appClient.asServiceRole.entities.Bill.filter({ status: 'finalized' }, '-bill_date', 5);
       return { value: bills.length, reply: loc(lang, 'recentBills', bills.length) };
     }
     return { reply: loc(lang, 'noData') };

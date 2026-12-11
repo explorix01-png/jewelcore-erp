@@ -12,17 +12,17 @@ import {
 // filter. Body: { period?: "daily" | "weekly" | "monthly" } (default monthly).
 export default async function(req) {
   try {
-    const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
+    const appClient = createClientFromRequest(req);
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
-    const ctx = await resolveTenant(base44, user);
+    const ctx = await resolveTenant(appClient, user);
     if (!ctx) return Response.json({ error: 'No role assigned' }, { status: 403 });
-    if (ctx.tenant_id) base44.bindTenant(ctx.tenant_id);
+    if (ctx.tenant_id) appClient.bindTenant(ctx.tenant_id);
 
     const body = await req.json().catch(() => ({}));
     const period = body.period || DEFAULT_TOP_CUSTOMERS_PERIOD;
 
-    const result = await getTopCustomers(createBillRepository(base44), period);
+    const result = await getTopCustomers(createBillRepository(appClient), period);
     return Response.json(result);
   } catch (error) {
     if (error instanceof InvalidPeriodError) {

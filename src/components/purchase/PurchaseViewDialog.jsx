@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { Badge, TableShell } from "@/components/ui/erp";
 import { fmt, fmtWt3 } from "@/lib/billCalc";
@@ -15,8 +15,8 @@ export default function PurchaseViewDialog({ purchase, onClose, onEdit }) {
 
   useEffect(() => {
     if (!purchase) return;
-    base44.entities.PurchaseItem.filter({ purchase_id: purchase.id }, "-created_date", 500).then(setItems);
-    base44.entities.ShopSettings.list("-created_date", 1).then((s) => setSettings(s[0]));
+    api.entities.PurchaseItem.filter({ purchase_id: purchase.id }, "-created_date", 500).then(setItems);
+    api.entities.ShopSettings.list("-created_date", 1).then((s) => setSettings(s[0]));
   }, [purchase]);
 
   if (!purchase) return null;

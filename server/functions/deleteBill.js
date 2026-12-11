@@ -13,12 +13,12 @@ import { releaseBillNumber } from '../services/billNumberService.js';
 // updates audit log, and marks bill as deleted so it disappears from Bill History
 // and dashboard totals without corrupting relational integrity.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me().catch(() => null);
+    const user = await appClient.auth.me().catch(() => null);
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'deleteBill');
+    const auth = await authorize(appClient, user, 'deleteBill');
     if (!auth.authorized) {
       return Response.json({ error: auth.error || 'Only administrators can delete bills' }, { status: auth.status || 403 });
     }
@@ -30,13 +30,13 @@ export default async function(req) {
 
     if (!billId) return Response.json({ error: 'Bill ID is required' }, { status: 400 });
 
-    const bill = await base44.asServiceRole.entities.Bill.get(billId).catch(() => null);
+    const bill = await appClient.asServiceRole.entities.Bill.get(billId).catch(() => null);
     if (!bill || bill.is_deleted) {
       return Response.json({ error: 'Bill not found or already deleted' }, { status: 404 });
     }
 
     // Guard against deleting bills with active return transactions
-    const returns = await base44.asServiceRole.entities.ReturnTransaction.filter(
+    const returns = await appClient.asServiceRole.entities.ReturnTransaction.filter(
       { original_bill_id: billId }, '-created_date', 1
     ).catch(() => []);
     if (returns.length > 0) {
@@ -45,12 +45,12 @@ export default async function(req) {
 
     // Execute atomic deletion and reversals within a PostgreSQL transaction
     const txResult = await db.transaction(async (tx) => {
-      const txBase44 = createClientFromRequest(req, { txClient: tx });
+      const txAppClient = createClientFromRequest(req, { txClient: tx });
 
       // 1. Inventory Stock Reversal (only for finalized inventory bills)
       // Note: If the bill was already cancelled, cancelBill already restored stock, so avoid double restoration!
       if (bill.bill_source !== 'manual' && bill.status === 'finalized') {
-        const billItems = await txBase44.asServiceRole.entities.BillItem.filter(
+        const billItems = await txAppClient.asServiceRole.entities.BillItem.filter(
           { bill_id: billId }, '-created_date', 500
         ).catch(() => []);
 
@@ -58,16 +58,16 @@ export default async function(req) {
           let invItem = null;
           const targetId = str(bi.inventory_id || bi.item_id);
           if (targetId) {
-            invItem = await txBase44.asServiceRole.entities.InventoryItem.get(targetId).catch(() => null);
+            invItem = await txAppClient.asServiceRole.entities.InventoryItem.get(targetId).catch(() => null);
           }
           if (!invItem && bi.item_id) {
-            const list = await txBase44.asServiceRole.entities.InventoryItem.filter(
+            const list = await txAppClient.asServiceRole.entities.InventoryItem.filter(
               { item_id: str(bi.item_id) }, '-updated_date', 1
             ).catch(() => []);
             if (list.length > 0) invItem = list[0];
           }
           if (!invItem && bi.item_code) {
-            const list = await txBase44.asServiceRole.entities.InventoryItem.filter(
+            const list = await txAppClient.asServiceRole.entities.InventoryItem.filter(
               { item_code: str(bi.item_code) }, '-updated_date', 1
             ).catch(() => []);
             if (list.length > 0) invItem = list[0];
@@ -83,7 +83,7 @@ export default async function(req) {
             const newNet = (Number(invItem.net_weight) || 0) + addNet;
             const newFine = calcFineWeight(newNet, Number(invItem.purity_value) || 0);
 
-            await txBase44.asServiceRole.entities.InventoryItem.update(invItem.id, {
+            await txAppClient.asServiceRole.entities.InventoryItem.update(invItem.id, {
               quantity: newQty,
               gross_weight: newGross,
               net_weight: newNet,
@@ -91,7 +91,7 @@ export default async function(req) {
               status: newQty <= 0 ? 'out_of_stock' : newQty <= 2 ? 'low_stock' : 'in_stock',
             });
 
-            await txBase44.asServiceRole.entities.InventoryTransaction.create({
+            await txAppClient.asServiceRole.entities.InventoryTransaction.create({
               item_id: str(bi.item_id),
               item_name: bi.item_name || invItem.item_name,
               transaction_type: 'SALE_REVERSAL',
@@ -112,11 +112,11 @@ export default async function(req) {
 
       // 2. Customer Outstanding Reversal
       if (num(bill.due_amount) > 0 && bill.status === 'finalized') {
-        const outstandings = await txBase44.asServiceRole.entities.CustomerOutstanding.filter(
+        const outstandings = await txAppClient.asServiceRole.entities.CustomerOutstanding.filter(
           { bill_id: billId }
         ).catch(() => []);
         for (const o of outstandings) {
-          await txBase44.asServiceRole.entities.CustomerOutstanding.update(o.id, {
+          await txAppClient.asServiceRole.entities.CustomerOutstanding.update(o.id, {
             status: 'cancelled',
             amount: 0,
             notes: `Cancelled upon deletion of bill ${bill.bill_number}`
@@ -124,11 +124,11 @@ export default async function(req) {
         }
 
         if (bill.customer_id) {
-          const cust = await txBase44.asServiceRole.entities.Customer.get(bill.customer_id).catch(() => null);
+          const cust = await txAppClient.asServiceRole.entities.Customer.get(bill.customer_id).catch(() => null);
           if (cust) {
             const currentOut = Number(cust.outstanding) || 0;
             const newOut = Math.max(0, currentOut - num(bill.due_amount));
-            await txBase44.asServiceRole.entities.Customer.update(cust.id, {
+            await txAppClient.asServiceRole.entities.Customer.update(cust.id, {
               outstanding: newOut
             });
           }
@@ -136,33 +136,33 @@ export default async function(req) {
       }
 
       // 3. Payment Records Void/Deletion
-      const payments = await txBase44.asServiceRole.entities.Payment.filter(
+      const payments = await txAppClient.asServiceRole.entities.Payment.filter(
         { bill_id: billId }
       ).catch(() => []);
       for (const p of payments) {
-        await txBase44.asServiceRole.entities.Payment.update(p.id, {
+        await txAppClient.asServiceRole.entities.Payment.update(p.id, {
           is_deleted: true,
           notes: `Voided due to deletion of bill ${bill.bill_number}`
         });
       }
 
       // 4. Due Reminders Cleanup
-      const reminders = await txBase44.asServiceRole.entities.DueReminder.filter(
+      const reminders = await txAppClient.asServiceRole.entities.DueReminder.filter(
         { bill_id: billId }
       ).catch(() => []);
       for (const r of reminders) {
-        await txBase44.asServiceRole.entities.DueReminder.update(r.id, {
+        await txAppClient.asServiceRole.entities.DueReminder.update(r.id, {
           status: 'cancelled',
           is_deleted: true,
         });
       }
 
       // 5. Exchange Transaction Cancellation (if any)
-      const exchanges = await txBase44.asServiceRole.entities.ExchangeTransaction.filter(
+      const exchanges = await txAppClient.asServiceRole.entities.ExchangeTransaction.filter(
         { original_bill_id: billId }
       ).catch(() => []);
       for (const ex of exchanges) {
-        await txBase44.asServiceRole.entities.ExchangeTransaction.update(ex.id, {
+        await txAppClient.asServiceRole.entities.ExchangeTransaction.update(ex.id, {
           status: 'cancelled',
           is_deleted: true,
           notes: `Cancelled upon deletion of bill ${bill.bill_number}`
@@ -170,7 +170,7 @@ export default async function(req) {
       }
 
       // 6. Mark Bill as Deleted
-      await txBase44.asServiceRole.entities.Bill.update(bill.id, {
+      await txAppClient.asServiceRole.entities.Bill.update(bill.id, {
         status: 'deleted',
         is_deleted: true,
         deleted_date: new Date().toISOString(),
@@ -182,12 +182,12 @@ export default async function(req) {
 
       // 6b. Give the invoice number back if this was the latest one issued, so the next
       // bill reuses it. Done in the same transaction as the deletion.
-      const numberRepository = createBillNumberRepository(txBase44);
+      const numberRepository = createBillNumberRepository(txAppClient);
       const shopSettings = await numberRepository.getShopSettings();
       const releasedCounter = shopSettings ? await releaseBillNumber(numberRepository, bill, shopSettings) : null;
 
       // 7. Audit Log
-      await writeAudit(txBase44, {
+      await writeAudit(txAppClient, {
         action: 'delete_bill',
         module: 'billing',
         record_id: bill.id,

@@ -8,7 +8,7 @@ import { calcFineWeight, fmt, fmtNum, fmtWt3 } from "@/lib/billCalc";
 import { MAX_PAYMENT_METHODS, SPLIT_PAYMENT_MODES, nextUnusedMode, paymentModeLabel, settlementModeForPayments } from "@/lib/paymentModes";
 import { Plus, Trash2, Coins, CheckCircle2, AlertCircle } from "lucide-react";
 
-// Standard payment modes supported by JewelCore ERP
+// Standard payment modes supported by JewelX
 export const PAYMENT_MODES = [
   { value: "cash", label: "Cash" },
   { value: "upi", label: "UPI / QR" },
@@ -47,7 +47,7 @@ export default function PaymentSection({
   const ogLess = Number(oldGold?.deductionWeight) || 0;
   const ogNetWeight = Math.max(0, ogGross - ogLess);
 
-  // Fine weight calculated using authoritative JewelCore formula: Net Weight × Purity % / 100
+  // Fine weight calculated using authoritative JewelX formula: Net Weight × Purity % / 100
   const ogPurityValue = Number(oldGold?.purityValue) || 0;
   const fineWeight = useMemo(() => {
     return calcFineWeight(ogNetWeight, ogPurityValue);

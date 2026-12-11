@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fmtNum, fmtWt3 } from "@/lib/billCalc";
 import { Scan, Camera, Keyboard, Check } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 
 // Barcode / QR scanner for billing item lookup.
 // Supports: device camera (BarcodeDetector API), manual entry, and USB/Bluetooth
@@ -45,9 +45,9 @@ export default function BarcodeScanner({ inventory, onAddItem }) {
     let item = inventory.find((i) => i.barcode === clean || i.item_code === clean || i.huid === clean);
     if (!item) {
       try {
-        let res = await base44.entities.InventoryItem.filter({ barcode: clean, is_archived: false }, "-updated_date", 1);
-        if (!res || res.length === 0) res = await base44.entities.InventoryItem.filter({ item_code: clean, is_archived: false }, "-updated_date", 1);
-        if (!res || res.length === 0) res = await base44.entities.InventoryItem.filter({ huid: clean, is_archived: false }, "-updated_date", 1);
+        let res = await api.entities.InventoryItem.filter({ barcode: clean, is_archived: false }, "-updated_date", 1);
+        if (!res || res.length === 0) res = await api.entities.InventoryItem.filter({ item_code: clean, is_archived: false }, "-updated_date", 1);
+        if (!res || res.length === 0) res = await api.entities.InventoryItem.filter({ huid: clean, is_archived: false }, "-updated_date", 1);
         if (res && res.length > 0) item = res[0];
       } catch (e) {
         console.error("Camera scan backend lookup error:", e);
@@ -134,8 +134,8 @@ export default function BarcodeScanner({ inventory, onAddItem }) {
       const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
       if (!blob) throw new Error("Capture failed");
       const file = new File([blob], "scan.jpg", { type: "image/jpeg" });
-      const { file_url } = await base44.integrations.Core.UploadPublicFile({ file });
-      const res = await base44.functions.invoke("scanBarcodeImage", { image_url: file_url });
+      const { file_url } = await api.integrations.Core.UploadPublicFile({ file });
+      const res = await api.functions.invoke("scanBarcodeImage", { image_url: file_url });
       if (!res.data?.success) throw new Error(res.data?.error || "Scan failed");
       const code = (res.data.barcode || "").trim();
       if (code) handleScan(code);

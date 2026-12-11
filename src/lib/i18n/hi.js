@@ -1,4 +1,4 @@
-// Hindi translations for JewelCore ERP
+// Hindi translations for JewelX
 
 export const hi = {
     "nav.dashboard": "डैशबोर्ड",

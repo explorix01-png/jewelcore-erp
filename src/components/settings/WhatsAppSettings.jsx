@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { usePermission } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ export default function WhatsAppSettings() {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await base44.functions.invoke("manageWhatsApp", { action: "getStatus" });
+      const res = await api.functions.invoke("manageWhatsApp", { action: "getStatus" });
       const d = res.data || {};
       setStatus({ configured: !!d.configured, api_status: d.api_status });
       setCfg({
@@ -44,7 +44,7 @@ export default function WhatsAppSettings() {
   const save = async () => {
     setSaving(true);
     try {
-      const res = await base44.functions.invoke("manageWhatsApp", {
+      const res = await api.functions.invoke("manageWhatsApp", {
         action: "saveConfig",
         data: {
           enabled: cfg.enabled,

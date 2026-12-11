@@ -102,7 +102,7 @@ export default function Layout() {
     if (location.pathname.startsWith("/customers/")) {
       return { section: "CRM", title: "Customer Profile" };
     }
-    return { section: "JewelCore", title: "Store Management" };
+    return { section: "JewelX", title: "Store Management" };
   }, [location.pathname]);
 
   const sidebarContent = (
@@ -118,7 +118,7 @@ export default function Layout() {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="font-display text-base font-bold text-white tracking-tight">JewelCore</span>
+            <span className="font-display text-base font-bold text-white tracking-tight">JewelX</span>
             <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">ERP</span>
           </div>
           <p className="text-[11px] text-slate-400 truncate tracking-wide font-medium">Enterprise Jewellery Suite</p>

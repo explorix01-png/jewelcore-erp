@@ -7,12 +7,12 @@ import { nextBarcode, isValidBarcode } from '../shared/barcode.js';
 // Manage Inventory — single-business metadata edit + barcode generation + admin delete.
 // Does NOT allow direct quantity/weight changes — those go through adjustStock.
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const auth = await authorize(base44, user, 'manageMasters');
+    const auth = await authorize(appClient, user, 'manageMasters');
     if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
     const { ctx } = auth;
 
@@ -23,7 +23,7 @@ export default async function(req) {
     if (action === 'edit_metadata') {
       if (!id) return Response.json({ error: 'ID required' }, { status: 400 });
       const data = body.data || {};
-      const prev = await base44.asServiceRole.entities.InventoryItem.get(id).catch(() => null);
+      const prev = await appClient.asServiceRole.entities.InventoryItem.get(id).catch(() => null);
       if (!prev) return Response.json({ error: 'Inventory item not found' }, { status: 404 });
       const newBarcode = str(data.barcode);
       const newHuid = str(data.huid);
@@ -31,12 +31,12 @@ export default async function(req) {
       if (newBarcode && !isValidBarcode(newBarcode)) return Response.json({ error: 'Barcode must be 4-5 alphanumeric characters (letters and numbers only, no spaces)' }, { status: 400 });
       // Barcode uniqueness
       if (newBarcode && newBarcode !== prev.barcode) {
-        const dup = await base44.asServiceRole.entities.InventoryItem.filter({ barcode: newBarcode }, '-created_date', 5);
+        const dup = await appClient.asServiceRole.entities.InventoryItem.filter({ barcode: newBarcode }, '-created_date', 5);
         if (dup.some((x) => x.id !== id)) return Response.json({ error: 'Another item with this Barcode already exists' }, { status: 409 });
       }
       // HUID uniqueness
       if (newHuid && newHuid !== (prev.huid || '')) {
-        const dup = await base44.asServiceRole.entities.InventoryItem.filter({ huid: newHuid }, '-created_date', 5);
+        const dup = await appClient.asServiceRole.entities.InventoryItem.filter({ huid: newHuid }, '-created_date', 5);
         if (dup.some((x) => x.id !== id)) return Response.json({ error: 'Another item with this HUID already exists' }, { status: 409 });
       }
       const safeFields = {
@@ -44,49 +44,49 @@ export default async function(req) {
         huid: newHuid,
         description: str(data.description),
       };
-      await base44.asServiceRole.entities.InventoryItem.update(id, safeFields);
-      await writeAudit(base44, { action: 'update', module: 'inventory', record_id: id, previous_value: { name: prev.item_name, code: prev.item_code }, new_value: safeFields, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      await appClient.asServiceRole.entities.InventoryItem.update(id, safeFields);
+      await writeAudit(appClient, { action: 'update', module: 'inventory', record_id: id, previous_value: { name: prev.item_name, code: prev.item_code }, new_value: safeFields, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true });
     }
 
     if (action === 'generate_barcode') {
       if (!id) return Response.json({ error: 'ID required' }, { status: 400 });
-      const inv = await base44.asServiceRole.entities.InventoryItem.get(id).catch(() => null);
+      const inv = await appClient.asServiceRole.entities.InventoryItem.get(id).catch(() => null);
       if (!inv) return Response.json({ error: 'Inventory item not found' }, { status: 404 });
       // Keep existing barcode — a stable barcode is never regenerated.
       if (inv.barcode) return Response.json({ success: true, barcode: inv.barcode });
-      const barcode = await nextBarcode(base44);
-      await base44.asServiceRole.entities.InventoryItem.update(id, { barcode });
-      await writeAudit(base44, { action: 'barcode_generate', module: 'inventory', record_id: id, new_value: { barcode }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      const barcode = await nextBarcode(appClient);
+      await appClient.asServiceRole.entities.InventoryItem.update(id, { barcode });
+      await writeAudit(appClient, { action: 'barcode_generate', module: 'inventory', record_id: id, new_value: { barcode }, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, barcode });
     }
 
     if (action === 'delete_permanent') {
       if (ctx.role !== 'admin') return Response.json({ error: 'Only admins can permanently delete inventory items' }, { status: 403 });
       if (!id) return Response.json({ error: 'ID required' }, { status: 400 });
-      const inv = await base44.asServiceRole.entities.InventoryItem.get(id).catch(() => null);
+      const inv = await appClient.asServiceRole.entities.InventoryItem.get(id).catch(() => null);
       if (!inv) return Response.json({ error: 'Inventory item not found' }, { status: 404 });
 
       const masterId = str(inv.item_id);
       const prev = { item_name: inv.item_name, item_code: inv.item_code, quantity: inv.quantity, barcode: inv.barcode };
 
-      await base44.asServiceRole.entities.InventoryItem.delete(id);
+      await appClient.asServiceRole.entities.InventoryItem.delete(id);
       if (masterId) {
-        await base44.asServiceRole.entities.ItemMaster.delete(masterId).catch(() => {});
+        await appClient.asServiceRole.entities.ItemMaster.delete(masterId).catch(() => {});
       }
-      const txns = await base44.asServiceRole.entities.InventoryTransaction.filter({ item_id: masterId || id }, '-date', 10000);
+      const txns = await appClient.asServiceRole.entities.InventoryTransaction.filter({ item_id: masterId || id }, '-date', 10000);
       if (txns.length > 0) {
-        await base44.asServiceRole.entities.InventoryTransaction.deleteMany({ item_id: masterId || id });
+        await appClient.asServiceRole.entities.InventoryTransaction.deleteMany({ item_id: masterId || id });
       }
 
-      await writeAudit(base44, { action: 'delete', module: 'inventory', record_id: id, previous_value: prev, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+      await writeAudit(appClient, { action: 'delete', module: 'inventory', record_id: id, previous_value: prev, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, deleted: true });
     }
 
     if (action === 'backfill') {
       // Ensure every active Item Master has an InventoryItem (zero stock) and every InventoryItem has a barcode.
-      const masters = await base44.asServiceRole.entities.ItemMaster.filter({ is_active: true }, '-created_date', 10000);
-      const invs = await base44.asServiceRole.entities.InventoryItem.list('-created_date', 10000);
+      const masters = await appClient.asServiceRole.entities.ItemMaster.filter({ is_active: true }, '-created_date', 10000);
+      const invs = await appClient.asServiceRole.entities.InventoryItem.list('-created_date', 10000);
       const invByItemId = new Map((invs || []).map((i) => [i.item_id, i]));
       const used = new Set((invs || []).map((i) => i.barcode).filter(Boolean));
       const CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -104,7 +104,7 @@ export default async function(req) {
       for (const m of (masters || [])) {
         let inv = invByItemId.get(m.id);
         if (!inv) {
-          inv = await base44.asServiceRole.entities.InventoryItem.create({
+          inv = await appClient.asServiceRole.entities.InventoryItem.create({
             item_id: m.id, item_name: str(m.item_name), item_code: str(m.item_code),
             category_name: str(m.category_name), metal_type: str(m.metal_type), purity_display: str(m.purity_display), hsn: str(m.hsn),
             quantity: 0, gross_weight: 0, net_weight: 0, status: 'out_of_stock', barcode: nextCode(),
@@ -113,7 +113,7 @@ export default async function(req) {
           createdCount++;
         } else if (!inv.barcode) {
           const barcode = nextCode();
-          await base44.asServiceRole.entities.InventoryItem.update(inv.id, { barcode });
+          await appClient.asServiceRole.entities.InventoryItem.update(inv.id, { barcode });
           barcodedCount++;
         }
       }
@@ -127,14 +127,14 @@ export default async function(req) {
       const bulkResult = { deleted: 0, skipped: [] };
       for (const rawId of ids) {
         const iid = str(rawId);
-        const inv = await base44.asServiceRole.entities.InventoryItem.get(iid).catch(() => null);
+        const inv = await appClient.asServiceRole.entities.InventoryItem.get(iid).catch(() => null);
         if (!inv) { bulkResult.skipped.push({ id: iid, reason: 'Not found' }); continue; }
         const masterId = str(inv.item_id);
         const prev = { item_name: inv.item_name, item_code: inv.item_code, quantity: inv.quantity, barcode: inv.barcode };
-        await base44.asServiceRole.entities.InventoryItem.delete(iid);
-        if (masterId) await base44.asServiceRole.entities.ItemMaster.delete(masterId).catch(() => {});
-        await base44.asServiceRole.entities.InventoryTransaction.deleteMany({ item_id: masterId || iid }).catch(() => {});
-        await writeAudit(base44, { action: 'delete', module: 'inventory', record_id: iid, previous_value: prev, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
+        await appClient.asServiceRole.entities.InventoryItem.delete(iid);
+        if (masterId) await appClient.asServiceRole.entities.ItemMaster.delete(masterId).catch(() => {});
+        await appClient.asServiceRole.entities.InventoryTransaction.deleteMany({ item_id: masterId || iid }).catch(() => {});
+        await writeAudit(appClient, { action: 'delete', module: 'inventory', record_id: iid, previous_value: prev, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
         bulkResult.deleted++;
       }
       return Response.json({ success: true, ...bulkResult });

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { calcBill, fmt } from "@/lib/billCalc";
 import { Button } from "@/components/ui/button";
@@ -31,15 +31,15 @@ export default function PurchaseDialog({ open, onClose, onDone, metal: lockedMet
   const [paymentRef, setPaymentRef] = useState("");
 
   const loadItems = async () => {
-    setItems(await base44.entities.ItemMaster.filter({ is_active: true }, "-created_date", 500));
+    setItems(await api.entities.ItemMaster.filter({ is_active: true }, "-created_date", 500));
   };
 
   useEffect(() => {
     if (open) {
       (async () => {
         const [sups, gst] = await Promise.all([
-          base44.entities.Supplier.list("-created_date", 200),
-          base44.entities.GSTConfig.filter({ is_active: true }, "-created_date", 5),
+          api.entities.Supplier.list("-created_date", 200),
+          api.entities.GSTConfig.filter({ is_active: true }, "-created_date", 5),
           loadItems(),
         ]);
         setSuppliers(sups);
@@ -122,9 +122,9 @@ export default function PurchaseDialog({ open, onClose, onDone, metal: lockedMet
       };
       let res;
       if (editPurchase) {
-        res = await base44.functions.invoke("finalizePurchase", { ...payload, action: "edit", purchase_id: editPurchase.id });
+        res = await api.functions.invoke("finalizePurchase", { ...payload, action: "edit", purchase_id: editPurchase.id });
       } else {
-        res = await base44.functions.invoke("finalizePurchase", payload);
+        res = await api.functions.invoke("finalizePurchase", payload);
       }
       const result = res.data;
       if (!result.success) { alert(result.error || "Purchase failed"); return; }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,9 +32,9 @@ export default function EditItemDialog({ item, onClose, onDone }) {
     });
     (async () => {
       const [c, p, settings] = await Promise.all([
-        base44.entities.CategoryMaster.filter({ is_active: true }),
-        base44.entities.PurityMaster.filter({ is_active: true }),
-        base44.entities.ShopSettings.list("-created_date", 1),
+        api.entities.CategoryMaster.filter({ is_active: true }),
+        api.entities.PurityMaster.filter({ is_active: true }),
+        api.entities.ShopSettings.list("-created_date", 1),
       ]);
       setCats(c); setPurities(p);
       setHuidEnabled(settings[0]?.huid_enabled === true);
@@ -75,7 +75,7 @@ export default function EditItemDialog({ item, onClose, onDone }) {
     if (Number(f.stone_weight) > Number(f.gross_weight)) { setErr(t("inv.errLessWtExceedsGross")); return; }
     setSaving(true);
     try {
-      const res = await base44.functions.invoke("manageItem", {
+      const res = await api.functions.invoke("manageItem", {
         action: "edit",
         inventory_id: item.id,
         data: {
@@ -157,7 +157,7 @@ export default function EditItemDialog({ item, onClose, onDone }) {
                     <Input value={f.huid} onChange={(e) => set("huid", e.target.value)} placeholder={t("inventory.huidPlaceholder")} />
                     <Button type="button" variant="outline" size="sm" onClick={async () => {
                       try {
-                        const res = await base44.functions.invoke("manageItem", { action: "assign_huid_from_code", inventory_id: item.id });
+                        const res = await api.functions.invoke("manageItem", { action: "assign_huid_from_code", inventory_id: item.id });
                         if (res.data?.success) { set("huid", res.data.huid); alert(t("inventory.huidAssigned")); }
                         else alert(res.data?.error || "Failed");
                       } catch (e) { alert(e.message); }

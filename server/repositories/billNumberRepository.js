@@ -7,11 +7,11 @@ const MAX_BILLS_SCANNED = 10000;
 // "Active" means not deleted. A deleted bill keeps its record (and its number)
 // for the audit trail, but no longer holds the number: it can be issued again.
 // Cancelled bills are still active — a cancelled invoice keeps its number.
-export function createBillNumberRepository(base44) {
-  const entities = base44.asServiceRole.entities;
+export function createBillNumberRepository(appClient) {
+  const entities = appClient.asServiceRole.entities;
 
   return {
-    getShopSettings: () => getSettings(base44),
+    getShopSettings: () => getSettings(appClient),
 
     async findActiveBillByNumber(billNumber) {
       const rows = await entities.Bill.filter({ bill_number: billNumber, is_deleted: { $ne: true } }, '-created_date', 1);

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useAuth } from "@/lib/AuthContext";
 import { PageHeader } from "@/components/ui/erp";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ export default function Account() {
     if (next !== confirm) return toast.error("The new passwords do not match");
     setSaving(true);
     try {
-      await base44.auth.changePassword({ currentPassword: current, newPassword: next });
+      await api.auth.changePassword({ currentPassword: current, newPassword: next });
       toast.success("Password changed");
       setCurrent(""); setNext(""); setConfirm("");
     } catch (err) {

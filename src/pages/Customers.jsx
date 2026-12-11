@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useNavigate } from "react-router-dom";
 import { useT } from "@/lib/i18n";
 import { PageHeader, Badge, TableShell, StatCard } from "@/components/ui/erp";
@@ -35,7 +35,7 @@ export default function Customers() {
     setLoading(true);
     setError(null);
     try {
-      const all = await base44.entities.Customer.list("-created_date", 500);
+      const all = await api.entities.Customer.list("-created_date", 500);
       setCustomers(all.filter((c) => !c.is_deleted));
     } catch (err) {
       console.error(err);
@@ -93,7 +93,7 @@ export default function Customers() {
     if (!window.confirm(`Delete ${bulk.selectedCount} selected customer(s)? Customers with bills, orders, or outstanding balances will be skipped.`)) return;
     setDeleting(true);
     try {
-      const res = await base44.functions.invoke("manageCustomer", { action: "bulk_delete", ids: bulk.selectedArray });
+      const res = await api.functions.invoke("manageCustomer", { action: "bulk_delete", ids: bulk.selectedArray });
       if (!res.data?.success) { alert(res.data?.error || "Bulk delete failed"); return; }
       setBulkResult(res.data);
       bulk.clear();
@@ -115,10 +115,10 @@ export default function Customers() {
     }
     try {
       if (editing) {
-        const res = await base44.functions.invoke("manageCustomer", { action: "update", id: editing.id, data });
+        const res = await api.functions.invoke("manageCustomer", { action: "update", id: editing.id, data });
         if (!res.data?.success) { alert(res.data?.error || "Update failed"); return; }
       } else {
-        const res = await base44.functions.invoke("manageCustomer", { action: "create", data });
+        const res = await api.functions.invoke("manageCustomer", { action: "create", data });
         if (!res.data?.success) { alert(res.data?.error || "Create failed"); return; }
       }
       setOpen(false);
@@ -132,7 +132,7 @@ export default function Customers() {
   const deletePermanent = async (c) => {
     if (!confirm(`Permanently delete customer "${c.name}"?\n\nIf this customer has bills, orders, or outstanding balances, deletion will be blocked with an explanation.`)) return;
     try {
-      const res = await base44.functions.invoke("manageCustomer", { action: "delete_permanent", id: c.id });
+      const res = await api.functions.invoke("manageCustomer", { action: "delete_permanent", id: c.id });
       if (!res.data?.success) { alert(res.data?.error || "Delete failed"); return; }
       alert("Customer deleted permanently.");
       load();

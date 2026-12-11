@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { sortPuritiesDescending } from "@/lib/billCalc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ export default function PurityConfigDialog({ open, onClose, onSaved }) {
   const loadPurities = async () => {
     setLoading(true);
     try {
-      const data = await base44.entities.PurityMaster.filter({ is_active: true }, "purity_value", 100);
+      const data = await api.entities.PurityMaster.filter({ is_active: true }, "purity_value", 100);
       const sorted = sortPuritiesDescending(data, "gold");
       setPurities(sorted);
     } catch (e) {
@@ -43,7 +43,7 @@ export default function PurityConfigDialog({ open, onClose, onSaved }) {
       for (const p of purities) {
         const val = Number(p.purity_value);
         if (val > 0 && val <= 100) {
-          await base44.entities.PurityMaster.update(p.id, {
+          await api.entities.PurityMaster.update(p.id, {
             purity_value: val,
             updated_date: new Date().toISOString()
           });

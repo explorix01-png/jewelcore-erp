@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { fmt } from "@/lib/billCalc";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ export default function SetDueReminderDialog({ bill, onClose, onDone }) {
     setReminderDate("");
     (async () => {
       try {
-        const res = await base44.functions.invoke("collectDue", { action: "get_reminders", bill_id: bill.id });
+        const res = await api.functions.invoke("collectDue", { action: "get_reminders", bill_id: bill.id });
         if (res.data?.success) {
           const active = res.data.reminders?.find((r) => r.status === "active");
           setExisting(active || null);
@@ -40,7 +40,7 @@ export default function SetDueReminderDialog({ bill, onClose, onDone }) {
     if (!reminderDate) { setErr(t("dueReminder.selectDate")); return; }
     setSaving(true);
     try {
-      const res = await base44.functions.invoke("collectDue", { action: "set_reminder", bill_id: bill.id, reminder_date: reminderDate });
+      const res = await api.functions.invoke("collectDue", { action: "set_reminder", bill_id: bill.id, reminder_date: reminderDate });
       if (!res.data?.success) { setErr(res.data?.error || "Failed"); return; }
       onDone?.();
       onClose();

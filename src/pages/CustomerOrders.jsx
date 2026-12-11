@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useNavigate } from "react-router-dom";
 import { useT } from "@/lib/i18n";
 import { PageHeader, Spinner, Badge, TableShell, StatCard } from "@/components/ui/erp";
@@ -29,9 +29,9 @@ export default function CustomerOrders() {
     setLoading(true);
     try {
       const [o, c, k] = await Promise.all([
-        base44.entities.CustomerOrder.list("-order_date", 200),
-        base44.entities.Customer.list("-created_date", 200),
-        base44.entities.Karagir.filter({ status: "active" }, "-created_date", 100),
+        api.entities.CustomerOrder.list("-order_date", 200),
+        api.entities.Customer.list("-created_date", 200),
+        api.entities.Karagir.filter({ status: "active" }, "-created_date", 100),
       ]);
       setOrders(Array.isArray(o) ? o : []);
       setCustomers(Array.isArray(c) ? c.filter((x) => !x.is_deleted) : []);
@@ -65,7 +65,7 @@ export default function CustomerOrders() {
     const k = karagirs.find((x) => x.id === d.karagir_id);
     const payload = { ...d, customer_name: cust?.name || "", karagir_name: k?.name || "", status: d.karagir_id && d.status === "NEW" ? "ASSIGNED" : d.status };
     try {
-      const res = await base44.functions.invoke("manageOrder", { action: editing ? "update" : "create", id: editing?.id || "", data: payload });
+      const res = await api.functions.invoke("manageOrder", { action: editing ? "update" : "create", id: editing?.id || "", data: payload });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       setOpen(false); setEditing(null); load();
     } catch (e) { alert(e.message); }
@@ -73,7 +73,7 @@ export default function CustomerOrders() {
 
   const setStatus = async (o, status) => {
     try {
-      const res = await base44.functions.invoke("manageOrder", { action: "status_change", id: o.id, data: { status } });
+      const res = await api.functions.invoke("manageOrder", { action: "status_change", id: o.id, data: { status } });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       load();
     } catch (e) { alert(e.message); }

@@ -39,7 +39,7 @@ export default function VoiceAssistant() {
                 </div>
                 <div>
                   <span className="font-display font-semibold text-sm block leading-none">{t("voice.title")}</span>
-                  <span className="text-[10px] text-muted-foreground">JewelCore Multilingual AI</span>
+                  <span className="text-[10px] text-muted-foreground">JewelX Multilingual AI</span>
                 </div>
               </div>
               <div className="flex items-center gap-1">

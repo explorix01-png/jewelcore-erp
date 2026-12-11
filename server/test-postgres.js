@@ -182,15 +182,8 @@ async function runPostgresTests() {
   }
   console.log('✓ entityService.withTx successfully rolled back all changes.');
 
-  // 9. Base44 Importer Safe Path Check
-  console.log('\n[TEST 9] Verifying Base44 Data Importer Handling...');
-  const { importFromBase44 } = await import('./db/base44Importer.js');
-  const b44Result = await importFromBase44();
-  if (!b44Result.success) throw new Error('Base44 importer failed unexpectedly');
-  console.log('✓ Base44 importer safely handled missing export folder without fabricating data.');
-
-  // 10. Fresh Database Schema Recreation Test
-  console.log('\n[TEST 10] Verifying Fresh PostgreSQL Database Schema Recreation...');
+  // 9. Fresh Database Schema Recreation Test
+  console.log('\n[TEST 9] Verifying Fresh PostgreSQL Database Schema Recreation...');
   const { PGlite } = await import('@electric-sql/pglite');
   const freshPg = new PGlite();
   await freshPg.query(`
@@ -239,7 +232,7 @@ async function runPostgresTests() {
   await entityService.delete('Customer', persistId);
 
   console.log('\n===============================================================');
-  console.log('🏆 ALL 10/10 POSTGRESQL VERIFICATION TESTS PASSED (100%)!');
+  console.log('🏆 ALL 9/9 POSTGRESQL VERIFICATION TESTS PASSED (100%)!');
   console.log('===============================================================\n');
   process.exit(0);
 }

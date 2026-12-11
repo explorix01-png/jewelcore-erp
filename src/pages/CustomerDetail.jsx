@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { usePermission } from "@/lib/permissions";
 import { Spinner, EmptyState, Badge, TableShell, StatCard } from "@/components/ui/erp";
@@ -44,13 +44,13 @@ export default function CustomerDetail() {
     setLoading(true);
     try {
       const [cust, bls, pmts, ords, rts, exch, out] = await Promise.all([
-        base44.entities.Customer.get(id),
-        base44.entities.Bill.filter({ customer_id: id }, "-bill_date", 500),
-        base44.entities.Payment.filter({ customer_id: id }, "-payment_date", 500),
-        base44.entities.CustomerOrder.filter({ customer_id: id }, "-order_date", 200),
-        base44.entities.ReturnTransaction.filter({ customer_id: id }, "-created_date", 200),
-        base44.entities.ExchangeTransaction.filter({ customer_id: id }, "-created_date", 200),
-        base44.entities.CustomerOutstanding.filter({ customer_id: id }, "-created_date", 200),
+        api.entities.Customer.get(id),
+        api.entities.Bill.filter({ customer_id: id }, "-bill_date", 500),
+        api.entities.Payment.filter({ customer_id: id }, "-payment_date", 500),
+        api.entities.CustomerOrder.filter({ customer_id: id }, "-order_date", 200),
+        api.entities.ReturnTransaction.filter({ customer_id: id }, "-created_date", 200),
+        api.entities.ExchangeTransaction.filter({ customer_id: id }, "-created_date", 200),
+        api.entities.CustomerOutstanding.filter({ customer_id: id }, "-created_date", 200),
       ]);
       setCustomer(cust);
       const activeBills = bls.filter((b) => !b.is_deleted);
@@ -63,7 +63,7 @@ export default function CustomerDetail() {
       // Single batched query for all bill items — eliminates N+1 requests.
       const billIds = activeBills.map((b) => b.id);
       const allItems = billIds.length
-        ? await base44.entities.BillItem.filter({ bill_id: { $in: billIds } }, "-created_date", 5000)
+        ? await api.entities.BillItem.filter({ bill_id: { $in: billIds } }, "-created_date", 5000)
         : [];
       setBillItems(allItems);
     } catch (e) {

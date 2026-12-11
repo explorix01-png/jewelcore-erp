@@ -7,10 +7,10 @@ import { resolveTenant } from '../shared/tenant.js';
 // payload: a few sums + top-5 customers.
 export default async function(req) {
   try {
-    const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
+    const appClient = createClientFromRequest(req);
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-    const ctx = await resolveTenant(base44, user);
+    const ctx = await resolveTenant(appClient, user);
     if (!ctx) return Response.json({ error: "No role assigned" }, { status: 403 });
 
     const body = await req.json().catch(() => ({}));
@@ -21,8 +21,8 @@ export default async function(req) {
 
     // Date-filtered fetches — only records within the selected range.
     const [bills, payments] = await Promise.all([
-      base44.asServiceRole.entities.Bill.filter({ bill_date: { $gte: periodCutoff } }, "-bill_date", 10000),
-      base44.asServiceRole.entities.Payment.filter({ payment_date: { $gte: periodCutoff } }, "-payment_date", 10000),
+      appClient.asServiceRole.entities.Bill.filter({ bill_date: { $gte: periodCutoff } }, "-bill_date", 10000),
+      appClient.asServiceRole.entities.Payment.filter({ payment_date: { $gte: periodCutoff } }, "-payment_date", 10000),
     ]);
 
     const activeBills = bills.filter(b => b.status === "finalized" && !b.is_deleted);

@@ -7,9 +7,9 @@ import { entityService } from '../db/entityService.js';
 // 3. What is the active shop context and user's role in it?
 // 4. Does the active shop have today's gold/silver rates configured?
 export default async function(req) {
-  const base44 = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req);
   try {
-    const user = await base44.auth.me();
+    const user = await appClient.auth.me();
     if (!user) return Response.json({ authenticated: false });
 
     // Find all active memberships for this user
@@ -85,7 +85,7 @@ export default async function(req) {
     }
 
     // Determine active shop
-    const requestedTenantId = req.headers?.['x-tenant-id'] || req.headers?.['x-shop-id'] || base44.tenantId;
+    const requestedTenantId = req.headers?.['x-tenant-id'] || req.headers?.['x-shop-id'] || appClient.tenantId;
     let activeShop = userShops.find(s => s.id === requestedTenantId) || userShops[0];
 
     // If user is admin and requested a valid shop not in their personal list

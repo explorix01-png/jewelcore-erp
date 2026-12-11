@@ -1,4 +1,4 @@
-// Centralized authentication redirect and returnTo validator for JewelCore ERP.
+// Centralized authentication redirect and returnTo validator for JewelX.
 // Guarantees safe, relative internal paths and strictly prevents redirect loops,
 // recursive encoding, open redirects, and excessively long query parameters.
 

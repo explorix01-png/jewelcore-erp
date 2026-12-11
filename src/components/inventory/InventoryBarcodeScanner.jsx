@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Scan, Keyboard, Camera } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 
 // Mobile-friendly barcode scanner for inventory lookup.
 // Uses the native BarcodeDetector API (Android Chrome) where available, with a
@@ -103,8 +103,8 @@ export default function InventoryBarcodeScanner({ open, onClose, onFound }) {
       const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
       if (!blob) throw new Error("Capture failed");
       const file = new File([blob], "scan.jpg", { type: "image/jpeg" });
-      const { file_url } = await base44.integrations.Core.UploadPublicFile({ file });
-      const res = await base44.functions.invoke("scanBarcodeImage", { image_url: file_url });
+      const { file_url } = await api.integrations.Core.UploadPublicFile({ file });
+      const res = await api.functions.invoke("scanBarcodeImage", { image_url: file_url });
       if (!res.data?.success) throw new Error(res.data?.error || "Scan failed");
       const code = (res.data.barcode || "").trim();
       if (code) { stopCamera(); onFound(code); }

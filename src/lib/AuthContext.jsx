@@ -1,6 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { base44 } from '@/api/base44Client';
-import { appParams } from '@/lib/app-params';
+import { api } from "@/api/client";
 
 const AuthContext = createContext();
 
@@ -21,7 +20,7 @@ export const AuthProvider = ({ children }) => {
   const checkAppState = async () => {
     try {
       setAuthError(null);
-      const token = base44.auth.getToken() || appParams.token;
+      const token = api.auth.getToken();
       if (token) {
         await checkUserAuth();
       } else {
@@ -40,18 +39,18 @@ export const AuthProvider = ({ children }) => {
     try {
       // Now check if the user is authenticated
       setIsLoadingAuth(true);
-      const currentUser = await base44.auth.me();
+      const currentUser = await api.auth.me();
       // Resolve shop session for multi-tenant role + onboarding status
       let sessionData = null;
       try {
-        const res = await base44.functions.invoke("resolveSession");
+        const res = await api.functions.invoke("resolveSession");
         sessionData = res.data;
       } catch (e) { console.error("Session resolution failed:", e); }
       if (sessionData?.authenticated) {
         setSession(sessionData);
         setUser({ ...currentUser, ...sessionData.user });
         if (sessionData.shop?.id) {
-          base44.shops.setActiveShopId(sessionData.shop.id);
+          api.shops.setActiveShopId(sessionData.shop.id);
         }
       } else {
         setUser(currentUser);
@@ -63,7 +62,7 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       console.error('User auth check failed:', error);
       // Immediately clear invalid/expired token so app never enters a retry loop
-      base44.auth.setToken(null);
+      api.auth.setToken(null);
       setUser(null);
       setSession(null);
       setIsAuthenticated(false);
@@ -83,8 +82,8 @@ export const AuthProvider = ({ children }) => {
   const switchShop = async (shopId) => {
     try {
       setIsLoadingAuth(true);
-      await base44.shops.switchShop(shopId);
-      base44.shops.setActiveShopId(shopId);
+      await api.shops.switchShop(shopId);
+      api.shops.setActiveShopId(shopId);
       await checkUserAuth();
       // Reload active route data
       window.location.reload();
@@ -100,15 +99,15 @@ export const AuthProvider = ({ children }) => {
     setIsAuthenticated(false);
     setSession(null);
     setAuthError(null);
-    base44.shops.setActiveShopId(null);
-    base44.auth.setToken(null);
+    api.shops.setActiveShopId(null);
+    api.auth.setToken(null);
     
     if (shouldRedirect) {
       // Safe, clean redirect to /login
-      base44.auth.logout('/login');
+      api.auth.logout('/login');
     } else {
       // Just remove the token without redirect
-      base44.auth.logout();
+      api.auth.logout();
     }
   };
 
@@ -119,7 +118,7 @@ export const AuthProvider = ({ children }) => {
       return;
     }
     const safeTarget = targetPath || (window.location.pathname !== '/login' ? window.location.pathname + window.location.search : '/');
-    base44.auth.redirectToLogin(safeTarget);
+    api.auth.redirectToLogin(safeTarget);
   };
 
   return (

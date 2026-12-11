@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { usePermission } from "@/lib/permissions";
 import { PageHeader, Spinner, Badge } from "@/components/ui/erp";
@@ -85,7 +85,7 @@ export default function NewBill() {
   // Preview only — the server picks the real number when the bill is saved.
   const refreshNextInvoiceNumber = async () => {
     try {
-      const res = await base44.functions.invoke("getNextBillNumber", {});
+      const res = await api.functions.invoke("getNextBillNumber", {});
       if (res.data?.bill_number) setNextInvoiceNumber(res.data.bill_number);
     } catch (e) {
       console.error("Could not load the next invoice number:", e);
@@ -96,11 +96,11 @@ export default function NewBill() {
     refreshNextInvoiceNumber();
     (async () => {
       const [cust, inv, gst, s, purs] = await Promise.all([
-        base44.entities.Customer.list("-created_date", 200),
-        base44.entities.InventoryItem.filter({ is_archived: false }, "-updated_date", 500),
-        base44.entities.GSTConfig.filter({ is_active: true }, "-created_date", 20),
-        base44.entities.ShopSettings.list("-created_date", 1),
-        base44.entities.PurityMaster.filter({ is_active: true }, "purity_value", 100).catch(() => []),
+        api.entities.Customer.list("-created_date", 200),
+        api.entities.InventoryItem.filter({ is_archived: false }, "-updated_date", 500),
+        api.entities.GSTConfig.filter({ is_active: true }, "-created_date", 20),
+        api.entities.ShopSettings.list("-created_date", 1),
+        api.entities.PurityMaster.filter({ is_active: true }, "purity_value", 100).catch(() => []),
       ]);
       setCustomers(cust);
       setInventory(inv);
@@ -112,7 +112,7 @@ export default function NewBill() {
 
       // Resolve effective rates for today's bill date
       try {
-        const rateRes = await base44.functions.invoke("getEffectiveRates", { date: new Date().toISOString().slice(0, 10) });
+        const rateRes = await api.functions.invoke("getEffectiveRates", { date: new Date().toISOString().slice(0, 10) });
         if (rateRes.data?.success && rateRes.data.rates) {
           setRates(rateRes.data.rates);
           setEffectiveRateInfo({
@@ -124,7 +124,7 @@ export default function NewBill() {
         }
       } catch (rateErr) {
         // Fallback to active rates
-        const rt = await base44.entities.RateHistory.filter({ is_active: true }, "-effective_date", 50);
+        const rt = await api.entities.RateHistory.filter({ is_active: true }, "-effective_date", 50);
         setRates(rt);
       }
     })();
@@ -205,12 +205,12 @@ export default function NewBill() {
     if (!item) {
       // Query backend if not in currently loaded 500 items
       try {
-        let results = await base44.entities.InventoryItem.filter({ barcode: cleanCode, is_archived: false }, "-updated_date", 1);
+        let results = await api.entities.InventoryItem.filter({ barcode: cleanCode, is_archived: false }, "-updated_date", 1);
         if (!results || results.length === 0) {
-          results = await base44.entities.InventoryItem.filter({ item_code: cleanCode, is_archived: false }, "-updated_date", 1);
+          results = await api.entities.InventoryItem.filter({ item_code: cleanCode, is_archived: false }, "-updated_date", 1);
         }
         if (!results || results.length === 0) {
-          results = await base44.entities.InventoryItem.filter({ huid: cleanCode, is_archived: false }, "-updated_date", 1);
+          results = await api.entities.InventoryItem.filter({ huid: cleanCode, is_archived: false }, "-updated_date", 1);
         }
         if (results && results.length > 0) {
           item = results[0];
@@ -297,7 +297,7 @@ export default function NewBill() {
     const dup = activeCustomers.find((c) => c.mobile && c.mobile === custData.mobile);
     if (dup) { setCustomerId(dup.id); setNewCustOpen(false); return; }
     try {
-      const res = await base44.functions.invoke("manageCustomer", {
+      const res = await api.functions.invoke("manageCustomer", {
         action: "create", data: custData,
       });
       if (res.data?.success) {
@@ -314,7 +314,7 @@ export default function NewBill() {
     setBillDate(newDate);
     setRateDateError(null);
     try {
-      const rateRes = await base44.functions.invoke("getEffectiveRates", { date: newDate });
+      const rateRes = await api.functions.invoke("getEffectiveRates", { date: newDate });
       if (rateRes.data?.error || !rateRes.data?.success) {
         setRateDateError(rateRes.data?.error || "No rate is configured for the selected date.");
         setEffectiveRateInfo(null);
@@ -413,7 +413,7 @@ export default function NewBill() {
     } : null;
 
     try {
-      const res = await base44.functions.invoke("finalizeBill", {
+      const res = await api.functions.invoke("finalizeBill", {
         customer_id: customerId,
         bill_source: mode,
         bill_number: invoiceNumber && invoiceNumber.trim() ? invoiceNumber.trim() : undefined,
@@ -451,10 +451,10 @@ export default function NewBill() {
       // Load the full bill + items for printing
       // Fetch by id, not by number: a deleted bill can share a number with the new one.
       const [fullBill, inv] = await Promise.all([
-        base44.entities.Bill.get(result.bill_id),
-        base44.entities.InventoryItem.filter({ is_archived: false }, "-updated_date", 500),
+        api.entities.Bill.get(result.bill_id),
+        api.entities.InventoryItem.filter({ is_archived: false }, "-updated_date", 500),
       ]);
-      const billItems = await base44.entities.BillItem.filter({ bill_id: fullBill.id }, "-created_date", 100);
+      const billItems = await api.entities.BillItem.filter({ bill_id: fullBill.id }, "-created_date", 100);
       setLastBill(fullBill);
       setLastBillItems(billItems);
       setRows([]); setCustomerId(""); setBillDiscount(0); setCustQ("");

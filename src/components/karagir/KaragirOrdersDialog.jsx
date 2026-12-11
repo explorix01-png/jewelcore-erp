@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { Spinner, EmptyState, Badge, TableShell } from "@/components/ui/erp";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,7 +16,7 @@ export default function KaragirOrdersDialog({ karagir, onClose }) {
   useEffect(() => {
     if (!karagir) return;
     setLoading(true);
-    base44.entities.CustomerOrder.filter({ karagir_id: karagir.id }, "-order_date", 200)
+    api.entities.CustomerOrder.filter({ karagir_id: karagir.id }, "-order_date", 200)
       .then(setOrders)
       .finally(() => setLoading(false));
   }, [karagir]);

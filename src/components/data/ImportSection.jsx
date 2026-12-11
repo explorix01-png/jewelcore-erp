@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -53,8 +53,8 @@ export default function ImportSection() {
     setParsing(true);
     setPreview(null);
     try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
-      const res = await base44.functions.invoke("manageData", { action: "extractFile", entity, file_url });
+      const { file_url } = await api.integrations.Core.UploadFile({ file });
+      const res = await api.functions.invoke("manageData", { action: "extractFile", entity, file_url });
       const records = res.data?.records || [];
       setPreview(validateRows(records));
     } catch (e) { alert("Excel parse failed: " + e.message); }
@@ -65,7 +65,7 @@ export default function ImportSection() {
     if (!preview || preview.valid === 0) return;
     setImporting(true);
     try {
-      const res = await base44.functions.invoke("manageData", { action: "import", entity, records: preview.allValidRows });
+      const res = await api.functions.invoke("manageData", { action: "import", entity, records: preview.allValidRows });
       if (!res.data?.success) { alert(res.data?.error || "Import failed"); return; }
       alert(`Successfully imported ${res.data.imported} record(s) into ${entity}`);
       setPreview(null);

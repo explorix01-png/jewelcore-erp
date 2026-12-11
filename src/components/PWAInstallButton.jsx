@@ -57,7 +57,7 @@ export default function PWAInstallButton() {
     <button
       onClick={handleInstallClick}
       className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-all duration-150 active:scale-95"
-      title="Install JewelCore ERP as desktop/mobile app"
+      title="Install JewelX as desktop/mobile app"
     >
       <Download className="w-3.5 h-3.5" />
       <span>Install App</span>

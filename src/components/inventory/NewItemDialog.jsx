@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,9 +26,9 @@ export default function NewItemDialog({ open, onClose, onDone, metal: lockedMeta
     setErr("");
     (async () => {
       const [c, p, settings] = await Promise.all([
-        base44.entities.CategoryMaster.filter({ is_active: true }),
-        base44.entities.PurityMaster.filter({ is_active: true }),
-        base44.entities.ShopSettings.list("-created_date", 1),
+        api.entities.CategoryMaster.filter({ is_active: true }),
+        api.entities.PurityMaster.filter({ is_active: true }),
+        api.entities.ShopSettings.list("-created_date", 1),
       ]);
       setCats(c); setPurities(p);
       setHuidEnabled(settings[0]?.huid_enabled === true);
@@ -61,7 +61,7 @@ export default function NewItemDialog({ open, onClose, onDone, metal: lockedMeta
     if (Number(f.stone_weight) > Number(f.gross_weight)) { setErr(t("inv.errLessWtExceedsGross")); return; }
     setSaving(true);
     try {
-      const res = await base44.functions.invoke("manageItem", {
+      const res = await api.functions.invoke("manageItem", {
         action: "create_with_stock",
         data: {
           item_code: f.item_code, item_name: f.item_name, barcode: f.barcode, huid: f.huid, supplier_code: f.supplier_code,

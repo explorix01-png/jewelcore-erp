@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { Spinner, EmptyState, Badge, TableShell } from "@/components/ui/erp";
 import { fmtNum, fmtWt3 } from "@/lib/billCalc";
@@ -21,9 +21,9 @@ export default function ItemDetailsDialog({ item, onClose, onEdit, onBarcode, on
   useEffect(() => {
     if (!item) return;
     setLoading(true);
-    base44.entities.InventoryTransaction.filter({ item_id: item.item_id }, "-date", 100)
+    api.entities.InventoryTransaction.filter({ item_id: item.item_id }, "-date", 100)
       .then(setTxns).finally(() => setLoading(false));
-    base44.entities.ShopSettings.list("-created_date", 1).then((s) => setSettings(s[0] || null));
+    api.entities.ShopSettings.list("-created_date", 1).then((s) => setSettings(s[0] || null));
   }, [item]);
 
   if (!item) return null;

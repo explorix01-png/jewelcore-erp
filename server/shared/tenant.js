@@ -5,10 +5,10 @@ import { entityService } from "../db/entityService.js";
 
 // Resolve the authenticated user's role and tenant context.
 // Returns { role, tenant_id, shop_id, shop_name, is_super_admin } or null.
-export async function resolveTenant(base44, user, requestedTenantId = null) {
+export async function resolveTenant(appClient, user, requestedTenantId = null) {
   if (!user || !user.id) return null;
 
-  const targetTenantId = requestedTenantId || base44?.tenantId || null;
+  const targetTenantId = requestedTenantId || appClient?.tenantId || null;
 
   // 1. If a specific tenant is requested, verify the user's active membership in it
   if (targetTenantId) {
@@ -94,17 +94,17 @@ export async function resolveTenant(base44, user, requestedTenantId = null) {
 
 // Combined authorization: resolve role + check role permission within active tenant.
 // Returns { authorized: true, ctx } or { authorized: false, error, status }.
-export async function authorize(base44, user, action) {
+export async function authorize(appClient, user, action) {
   if (!user) return { authorized: false, error: "Unauthorized", status: 401 };
 
-  const ctx = await resolveTenant(base44, user);
+  const ctx = await resolveTenant(appClient, user);
   if (!ctx) return { authorized: false, error: "No active shop membership found. Please select or join a shop.", status: 403 };
 
-  if (base44 && ctx.tenant_id) {
-    if (typeof base44.bindTenant === 'function') {
-      base44.bindTenant(ctx.tenant_id);
+  if (appClient && ctx.tenant_id) {
+    if (typeof appClient.bindTenant === 'function') {
+      appClient.bindTenant(ctx.tenant_id);
     } else {
-      base44.tenantId = ctx.tenant_id;
+      appClient.tenantId = ctx.tenant_id;
     }
   }
 
@@ -116,13 +116,13 @@ export async function authorize(base44, user, action) {
 }
 
 // Helper to fetch the current tenant's ShopSettings record.
-export async function getSettings(base44) {
-  if (base44?.tenantId) {
-    const shop = await base44.asServiceRole.entities.ShopSettings.get(base44.tenantId).catch(() => null);
+export async function getSettings(appClient) {
+  if (appClient?.tenantId) {
+    const shop = await appClient.asServiceRole.entities.ShopSettings.get(appClient.tenantId).catch(() => null);
     if (shop) return shop;
-    const list = await base44.asServiceRole.entities.ShopSettings.filter({ tenant_id: base44.tenantId }, "-created_date", 1).catch(() => []);
+    const list = await appClient.asServiceRole.entities.ShopSettings.filter({ tenant_id: appClient.tenantId }, "-created_date", 1).catch(() => []);
     if (list.length > 0) return list[0];
   }
-  const list = await base44.asServiceRole.entities.ShopSettings.list("-created_date", 1).catch(() => []);
+  const list = await appClient.asServiceRole.entities.ShopSettings.list("-created_date", 1).catch(() => []);
   return list[0] || null;
 }

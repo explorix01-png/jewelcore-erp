@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { api } from "@/api/client";
 import { useT } from "@/lib/i18n";
 import { calcFineWeight, fmtWt3 } from "@/lib/billCalc";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ export default function PurchaseStockWorkspace({ onDone }) {
   const addItem = async (item) => {
     let barcode = "", huid = "", invId = "";
     try {
-      const invItems = await base44.entities.InventoryItem.filter({ item_id: item.id }, "-updated_date", 1);
+      const invItems = await api.entities.InventoryItem.filter({ item_id: item.id }, "-updated_date", 1);
       if (invItems.length > 0) {
         barcode = invItems[0].barcode || "";
         huid = invItems[0].huid || "";
@@ -71,7 +71,7 @@ export default function PurchaseStockWorkspace({ onDone }) {
     setSaving(true);
     try {
       for (const r of draftItems) {
-        await base44.functions.invoke("adjustStock", {
+        await api.functions.invoke("adjustStock", {
           inventory_id: r.inventory_id,
           direction: "in",
           quantity: Number(r.quantity),
