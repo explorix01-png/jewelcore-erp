@@ -12,6 +12,22 @@ const __dirname = path.dirname(__filename);
 const isProduction = process.env.NODE_ENV === 'production';
 const databaseUrl = process.env.DATABASE_URL;
 
+// Optional PostgreSQL schema (e.g. "jewelx") so this app can share a database with other apps.
+export const databaseSchema = (process.env.DATABASE_SCHEMA || '').trim();
+if (databaseSchema && !/^[a-z_][a-z0-9_]{0,62}$/.test(databaseSchema)) {
+  throw new Error('DATABASE_SCHEMA must be a simple lowercase identifier, e.g. jewelx');
+}
+
+// DATABASE_SSL=false for hosts whose PostgreSQL has no SSL (e.g. MilesWeb); true forces it; unset = auto.
+function sslSetting() {
+  const flag = (process.env.DATABASE_SSL || '').toLowerCase();
+  if (flag === 'false') return false;
+  if (flag === 'true') return { rejectUnauthorized: false };
+  return (isProduction || databaseUrl.includes('sslmode=require') || databaseUrl.includes('neon.tech') || databaseUrl.includes('render.com'))
+    ? { rejectUnauthorized: false }
+    : false;
+}
+
 let pool = null;
 let pgliteInstance = null;
 let pgliteStarting = null;
@@ -21,16 +37,13 @@ let activeEngine = 'none';
 export async function getDbClient() {
   if (databaseUrl) {
     if (!pool) {
-      const sslConfig = (isProduction || databaseUrl.includes('sslmode=require') || databaseUrl.includes('neon.tech') || databaseUrl.includes('render.com'))
-        ? { rejectUnauthorized: false }
-        : false;
-
       pool = new pg.Pool({
         connectionString: databaseUrl,
         max: parseInt(process.env.PG_MAX_CONNECTIONS || '20', 10),
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 5000,
-        ssl: sslConfig
+        ssl: sslSetting(),
+        ...(databaseSchema ? { options: `-c search_path=${databaseSchema},public` } : {})
       });
 
       pool.on('error', (err) => {

@@ -1,4 +1,4 @@
-import { db } from './database.js';
+import { db, databaseSchema } from './database.js';
 import crypto from 'node:crypto';
 
 export const ENTITY_TABLES = [
@@ -34,6 +34,10 @@ export const ENTITY_TABLES = [
 ];
 
 export async function initSchema() {
+  // Own schema on shared databases (validated identifier; the pool's search_path points at it).
+  if (databaseSchema && process.env.DATABASE_URL) {
+    await db.query(`CREATE SCHEMA IF NOT EXISTS ${databaseSchema}`);
+  }
   // Migration tracking table
   await db.query(`
     CREATE TABLE IF NOT EXISTS _migrations (
