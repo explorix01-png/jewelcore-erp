@@ -28,7 +28,7 @@ This creates `release/jewelx.zip` with `server/`, `dist/` (the app), `package.js
 ## 3. Upload
 
 mPanel → **File Manager** → your home folder (not `public_html`) → upload `jewelx.zip` → **Extract**.
-You get `~/jewelx-app/`.
+You get `~/jewelx/`: rename it to `~/jewelx-app/` so the app folder never overlaps the subdomain's web folder (`.env` must not be web-visible).
 
 ## 4. Create the Node.js app
 
