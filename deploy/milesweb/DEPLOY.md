@@ -28,7 +28,7 @@ This creates `release/jewelx.zip` with `server/`, `dist/` (the app), `package.js
 ## 3. Upload
 
 mPanel → **File Manager** → your home folder (not `public_html`) → upload `jewelx.zip` → **Extract**.
-You get `~/jewelx/`.
+You get `~/jewelx-app/`.
 
 ## 4. Create the Node.js app
 
@@ -38,11 +38,11 @@ mPanel → **Node.js** → **Create application**:
 |---|---|
 | Node.js version | 20 or 22 |
 | Application mode | Production |
-| Application root | `jewelx` |
+| Application root | `jewelx-app` |
 | Application URL | `jewelx.explorixsolutions.in` (if offered; traffic arrives through the bridge either way) |
 | Startup file | `server/server.js` |
 
-**Environment variables** (or create `~/jewelx/.env` from `.env.example`):
+**Environment variables** (or create `~/jewelx-app/.env` from `.env.example`):
 
 ```
 NODE_ENV=production
@@ -64,7 +64,7 @@ Then **Run NPM Install** and **Start**.
 
 ## 5. Bridge
 
-Copy `~/jewelx/bridge/index.php` and `~/jewelx/bridge/.htaccess` into the subdomain's document root
+Copy `~/jewelx-app/bridge/index.php` and `~/jewelx-app/bridge/.htaccess` into the subdomain's document root
 (`~/jewelx.explorixsolutions.in/`). Show hidden files in File Manager to see `.htaccess`.
 
 Check `https://jewelx.explorixsolutions.in/api/health`. It returns `{"ok":true,...}` once the app has started.
@@ -103,7 +103,7 @@ Staff: the shop admin adds them in **Admin Control → Invite user** with a star
 ## 9. Updating
 
 1. `node deploy/build-release.mjs` on your PC.
-2. Upload the new zip and extract it over `~/jewelx/` (your `.env` is not in the zip and stays).
+2. Upload the new zip and extract it over `~/jewelx-app/` (your `.env` is not in the zip and stays).
 3. **Run NPM Install** (only if packages changed), then **Restart**.
 
 Open apps show "A new version of JewelX is ready → Reload"; nothing reloads in the middle of a bill.

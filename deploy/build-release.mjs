@@ -59,6 +59,10 @@ fs.writeFileSync(path.join(out, 'package.json'), JSON.stringify({
 }, null, 2) + '\n');
 
 console.log('4/4 Creating zip…');
-if (process.platform === 'win32') run(`powershell -NoProfile -Command "Compress-Archive -Path '${out}' -DestinationPath '${zip}' -Force"`);
-else run(`cd "${path.dirname(out)}" && zip -qr "${zip}" jewelx`);
+// Windows PowerShell 5.1's Compress-Archive writes backslash paths that Linux unzips as
+// flat files named "jewelx\server\...". Windows' bundled bsdtar writes a standard zip.
+if (process.platform === 'win32') {
+  const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  run(`"${tar}" -a -c -f "${zip}" -C "${path.dirname(out)}" jewelx`);
+} else run(`cd "${path.dirname(out)}" && zip -qr "${zip}" jewelx`);
 console.log(`\nDone.\n  Folder: ${out}\n  Zip:    ${zip}\nNext: deploy/milesweb/DEPLOY.md`);
