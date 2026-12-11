@@ -1,7 +1,11 @@
-# Send every request on the jewelx subdomain through index.php (the bridge to the JewelX Node app).
-CGIPassAuth On
+# JewelX: route every request for the jewelx subdomain through index.php to the JewelX Node app.
+DirectoryIndex index.php
+Options -Indexes
+
 RewriteEngine On
+# Keep the Authorization header (used for API sign-in tokens).
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+# SSL validation files are served by the hosting platform itself.
 RewriteCond %{REQUEST_URI} !^/\.well-known/
 RewriteCond %{REQUEST_URI} !^/index\.php$
 RewriteRule ^ index.php [QSA,L]

@@ -41,6 +41,9 @@ fs.mkdirSync(path.join(out, 'bridge'));
 fs.copyFileSync(path.join(root, 'deploy', 'milesweb', 'bridge', 'index.php'), path.join(out, 'bridge', 'index.php'));
 fs.copyFileSync(path.join(root, 'deploy', 'milesweb', 'bridge', '.htaccess'), path.join(out, 'bridge', '.htaccess'));
 fs.copyFileSync(path.join(root, 'deploy', 'milesweb', 'DEPLOY.md'), path.join(out, 'DEPLOY.md'));
+// LF line endings: the script runs under /bin/sh on Linux.
+fs.writeFileSync(path.join(out, 'keep-running.sh'),
+  fs.readFileSync(path.join(root, 'deploy', 'milesweb', 'keep-running.sh'), 'utf8').replace(/\r\n/g, '\n'));
 
 console.log('3/4 Writing package.json (server dependencies only)…');
 const appPkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
