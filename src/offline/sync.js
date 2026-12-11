@@ -78,6 +78,7 @@ async function runOnce() {
       continue;
     }
     if (res.status === 401) return; // signed out / session expired: wait for a new sign-in
+    if (res.status === 502 || res.status === 503 || res.status === 504) return; // server down/starting: retry later
     const attempts = (item.attempts || 0) + 1;
     const reason = (res.data && (res.data.error || res.data.message)) || `Server returned ${res.status}`;
     if (res.status >= 500 && attempts < MAX_SERVER_ERRORS) {

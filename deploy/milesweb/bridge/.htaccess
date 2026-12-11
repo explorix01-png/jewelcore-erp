@@ -1,0 +1,7 @@
+# Send every request on the jewelx subdomain through index.php (the bridge to the JewelX Node app).
+CGIPassAuth On
+RewriteEngine On
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteCond %{REQUEST_URI} !^/\.well-known/
+RewriteCond %{REQUEST_URI} !^/index\.php$
+RewriteRule ^ index.php [QSA,L]

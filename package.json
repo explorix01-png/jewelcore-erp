@@ -8,6 +8,7 @@
     "server": "node server/server.js",
     "start": "node server/server.js",
     "build": "vite build",
+    "release": "node deploy/build-release.mjs",
     "test": "node server/test-comprehensive.js",
     "test:backend": "node server/test-server.js",
     "test:auth": "node server/test-auth-redirects.js",

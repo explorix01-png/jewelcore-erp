@@ -1,191 +1,136 @@
-# JewelCore ERP (Self-Hosted, Multi-Tenant & PostgreSQL Production Ready)
+# JewelX — Jewellery Store Management
 
-Complete Jewelry Enterprise Resource Planning (ERP) System migrated away from Base44 to an independent, self-hosted Node.js + PostgreSQL backend with an installable Progressive Web App (PWA) React + Vite frontend.
+JewelX is a multi-shop jewellery ERP: billing with GST, gold/silver rate and wastage
+calculation, inventory and barcodes, customers and dues, schemes, repairs, reports and
+invoice printing / WhatsApp sharing.
 
-All existing business logic, workflows, validations, calculation engines (gold 24K model, wastage, making charges, fine weight, GST, customer outstanding, due reminders), invoice printing, barcode handling, and WhatsApp sharing have been 100% preserved.
-
----
-
-## Architecture Overview
-
-1. **Frontend (`src/`):**
-   - React 18, Vite 6, TailwindCSS, Radix UI, TanStack React Query.
-   - PWA: Web App Manifest (`public/manifest.json`), service worker (`public/sw.js`), install prompt (`PWAInstallButton.jsx`), and offline fallback shell (`public/offline.html`).
-   - Secure Multi-Shop Switcher (`ShopSwitcher.jsx`) managing authenticated active shop context.
-   - Decoupled from `@base44/sdk`. Client requests use `src/api/client.js` with zero Base44 runtime dependencies.
-
-2. **Backend Server (`server/server.js`):**
-   - Express.js API running on port 3001 (or Render port 10000).
-   - Canonical PostgreSQL database engine via connection pooling (`pg.Pool`) using `DATABASE_URL` in production, with embedded PostgreSQL (`PGlite`) for zero-dependency local development and testing.
-   - Complete document database schema with JSONB expressions and B-Tree indexes on `((data->>'tenant_id'))` for all 29 entity tables.
-   - Multi-tenant data isolation: all CRUD operations and 29 backend functions are scoped strictly by authenticated server-verified `tenant_id`. Forged tenant headers are sanitized against PostgreSQL `ShopMembership`.
-   - Atomic database transactions (`db.transaction` and `entityService.withTx`) for financial operations (billing, purchases, inventory).
-   - JWT authentication (`/api/auth/*`) with bcrypt password hashing and session resolution.
-   - File upload endpoint (`/api/upload`) storing to persistent storage with MIME type enforcement.
-   - Public bill verification (`/api/public/bill/:token`).
-   - Health check endpoint at `GET /api/health` providing database connectivity and query latency telemetry.
+It is self-hosted (Node.js + PostgreSQL), installs as an app from the browser (PWA) and
+keeps working when the internet drops: changes made offline are queued on the device and
+sent to the server when the connection returns.
 
 ---
 
-## Quick Start (Local Development)
+## How it fits together
 
-### 1. Install Dependencies
+| Part | Where | Notes |
+| :--- | :--- | :--- |
+| Web app | `src/` | React 18, Vite 6, Tailwind, Radix UI, TanStack Query |
+| Offline layer | `src/offline/` | IndexedDB copy of shop data, write queue, sync engine |
+| Service worker | `public/sw.js` | Precaches the whole build so the app opens with no network |
+| API server | `server/server.js` | Express 4, JWT auth, generic entity CRUD + business functions |
+| Database | `server/db/` | PostgreSQL (JSONB documents per entity, one schema per deployment). PGlite is used automatically in development when `DATABASE_URL` is not set |
+| Deployment | `deploy/` | Release builder and MilesWeb guide |
+
+### Shops and roles
+
+- Every record carries a `tenant_id` (the shop). The server checks the `x-tenant-id` header
+  against the user's `ShopMembership` on every request; a forged header gets nothing.
+- The **first account registered on a new database becomes the platform owner** (super admin).
+  Everyone after that registers as a normal user and is added to a shop by its owner.
+- Shop owners add staff from **Admin Control** with a starting password, and can reset a
+  staff member's password there. Users change their own password under **Account**.
+  There is no email-based password reset.
+
+### Offline behaviour
+
+- After sign-in the app downloads the shop's working data to the device (customers, items,
+  rates, settings, recent bills…), refreshed at most every 10 minutes.
+- Reads come from the server when online and from the device copy when offline.
+- Writes made offline (customers, bills, due collections and other allowed actions) are
+  saved on the device at once, shown in the UI, and queued. Each queued write has an
+  idempotency key, so a retry after a dropped connection can never create a duplicate.
+- **Bills made offline are provisional.** They print as "PROVISIONAL BILL" with no GST
+  invoice number. When the device syncs, the server finalises the bill, gives it the next
+  real invoice number and the device swaps the provisional copy for the real one.
+- The banner at the top shows offline / syncing / failed state. **Offline changes**
+  (`/sync`) lists queued items and lets the user retry or discard a failed one.
+- Signing out wipes the device copy. If unsynced changes exist, the user is warned first.
+- When a new version is deployed, open apps show an "Update available" prompt.
+
+The purchase module (`server/functions/finalizePurchase.js`, `src/components/purchase/`)
+is online-only for now.
+
+---
+
+## Local development
+
 ```bash
 npm install
+cp .env.example .env        # leave DATABASE_URL empty to use embedded PGlite
+npm run server              # API on http://localhost:3001
+npm run dev                 # web app on http://localhost:5173 (proxies /api)
 ```
 
-### 2. Configure Environment
-Copy `.env.example` to `.env`:
-```bash
-cp .env.example .env
-```
-For local development, if `DATABASE_URL` is omitted, the server automatically initializes embedded PostgreSQL (`PGlite`) in `./server/data/pgdata`.
+Optional dev data: `npm run seed:admin` creates a demo shop and an admin account
+(development only; never run it against production).
 
-### 3. Run Migrations
-```bash
-npm run db:migrate
-```
+The service worker is only registered in production builds. To try offline behaviour
+locally, run `npm run build` and then `npm start`, and open http://localhost:3001.
 
-### 4. Run Development Servers
-```bash
-# Terminal 1: Backend API
-npm run server
+### Environment
 
-# Terminal 2: Vite Frontend
-npm run dev
-```
+See `.env.example` for the full list. The important ones:
 
-### 5. Production Build & Start
-```bash
-npm run build
-npm start
-```
+| Variable | Purpose |
+| :--- | :--- |
+| `NODE_ENV` | `production` on the server |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_SCHEMA` | Schema holding this deployment's tables (created on first start), e.g. `jewelx` |
+| `DATABASE_SSL` | `true`, `false` or `auto` |
+| `JWT_SECRET` | Long random string; changing it signs everyone out |
+| `APP_PORT` | Port to listen on (falls back to `PORT`, then 3001) |
+| `UPLOADS_DIR` | Folder for uploaded logos and images |
+| `PG_MAX_CONNECTIONS` | Pool size (keep small on shared hosting) |
+| `GEMINI_API_KEY` | Optional, for the voice assistant |
+
+Tables are created and migrated automatically when the server starts.
+`npm run db:migrate` does the same without starting the server.
 
 ---
 
-## CI/CD Pipeline (GitHub Actions)
-
-A full continuous integration pipeline is defined in `.github/workflows/ci.yml`. It runs on every pull request and push to the `main` branch.
-
-### Workflow Pipeline Steps:
-1. `npm ci`: Clean install of dependencies from `package-lock.json`.
-2. `npm run lint`: Static code analysis using ESLint.
-3. `npm run typecheck`: TypeScript verification using `jsconfig.json`.
-4. `npm run test:multitenancy`: 11 multi-tenant security and cross-tenant isolation checks.
-5. `npm run test:postgres`: 10 PostgreSQL transaction, indexing, and precision checks.
-6. `npm run test:backend`: 16 end-to-end backend business logic tests.
-7. `npm run build`: Vite production asset compilation and bundle verification.
-
-The pipeline utilizes a native `postgres:16-alpine` service container with automated health checks. Any failing check immediately halts the pipeline.
-
----
-
-## Render Staging Deployment
-
-The repository includes a ready-to-deploy Render Blueprint in `render.yaml`.
-
-### Render Service Specifications
-| Resource | Name | Type / Plan | Disk / Storage | Monthly Cost |
-| :--- | :--- | :--- | :--- | :--- |
-| **Web Service** | `jewelcore-erp-staging` | Web (Node.js) / Starter | 10 GB Persistent Disk | $9.50 ($7 + $2.50) |
-| **Database** | `jewelcore-db-staging` | Managed PostgreSQL / Starter | 10 GB Storage (Automated Backups) | $7.00 |
-| **Total Staging**| | | | **~$16.50/mo** |
-
-*(Note: In production with Standard plan, Web Service is $25/mo, Managed PostgreSQL with Point-in-time recovery is $20/mo, and 10 GB disk is $2.50/mo, totaling ~$47.50/mo).*
-
-### Required Environment Variables
-
-| Variable Name | Required | Description | Value Source |
-| :--- | :--- | :--- | :--- |
-| `NODE_ENV` | **Yes** | Execution mode (`production`) | Set in `render.yaml` |
-| `PORT` | **Yes** | Port to listen on (Render uses `10000`) | Set in `render.yaml` |
-| `JWT_SECRET` | **Yes** | Cryptographic key for session signing | `generateValue: true` (Render managed) |
-| `DATABASE_URL` | **Yes** | PostgreSQL connection string | `fromDatabase: jewelcore-db-staging` |
-| `UPLOADS_DIR` | Optional | Path to persistent disk mount (`/opt/render/project/src/uploads`) | Set in `render.yaml` |
-| `PG_MAX_CONNECTIONS`| Optional | Max pool connections (default: `20`) | Optional |
-| `GEMINI_API_KEY` | Optional | Google Gemini key for voice assistant | Optional secret |
-
-### Step-by-Step Staging Setup:
-1. Initialize git and push the codebase to your GitHub repository:
-   ```bash
-   git init
-   git add .
-   git commit -m "feat: jewelcore erp multi-tenant pwa staging release"
-   git branch -M main
-   git remote add origin https://github.com/<your-org>/<your-repo>.git
-   git push -u origin main
-   ```
-2. Log in to [Render Dashboard](https://dashboard.render.com).
-3. Click **New +** -> **Blueprint**.
-4. Connect your GitHub repository and select the repository.
-5. Render will detect `render.yaml` and display the resources:
-   - Web Service: `jewelcore-erp-staging`
-   - Managed Database: `jewelcore-db-staging`
-   - Persistent Disk: `jewelcore-staging-uploads`
-6. Click **Apply Blueprint**.
-7. Once provisioned, Render automatically compiles the frontend and boots the web server.
-
----
-
-## Safe Database Migrations & Rollbacks
-
-### Initial Migration Execution
-Migrations in JewelCore are strictly **additive, non-destructive, and idempotent**.
-On service boot, `server/server.js` calls `initSchema()`, which automatically runs pending migrations tracked in the `_migrations` table:
-- `0001_initial_postgresql_schema`: Generates `_auth_users` and all 29 entity tables with JSONB indexes.
-- `0002_multi_tenant_backfill`: Safely associates untagged records with the tenant ID and adds tenant indexes.
-
-To run migrations manually before traffic:
-```bash
-npm run db:migrate
-```
-
-### Database Backup & Restore
-
-#### 1. Automated Render Backups
-Render automatically takes daily snapshots of Managed PostgreSQL databases (retained for 7 days on Starter, 30 days on Standard).
-To restore from Render Dashboard:
-- Go to **Databases** -> `jewelcore-db-staging` -> **Backups** tab.
-- Choose a timestamp and click **Restore**.
-
-#### 2. Manual CLI Backup (`pg_dump`)
-```bash
-pg_dump "$DATABASE_URL" -F c -b -v -f "backup_jewelcore_$(date +%Y%m%d_%H%M%S).dump"
-```
-
-#### 3. Manual CLI Restore (`pg_restore`)
-```bash
-pg_restore --clean --if-exists -d "$DATABASE_URL" -v "backup_jewelcore_<filename>.dump"
-```
-
-### Application Deployment Rollback
-- In Render Dashboard -> Web Service -> **Deploys** tab:
-  Click **Rollback** on any previous successful deploy. Render switches traffic in <30 seconds without rebuilding.
-- **Migration Rollback Limitations**: Because migrations are additive and use JSONB documents, previous application code is fully backward-compatible. If a migration added new default data, rolling back code will simply ignore the new fields.
-
----
-
-## Test Verification Commands
-
-Run all verification test suites locally:
+## Tests
 
 ```bash
-# Multi-tenant isolation & security tests (11 checks)
-npm run test:multitenancy
-
-# PostgreSQL connection, schema, and transaction rollback tests (10 checks)
+npm run test:security       # auth, role escalation, uploads, field-name injection
+npm run test:multitenancy   # cross-shop isolation
+npm run test:backend        # billing, stock and ERP workflows
+npm run test:auth
 npm run test:postgres
-
-# Backend business logic and ERP workflow tests (16 checks)
-npm run test:backend
-
-# Deep verification tests (RBAC, stock deduction, returns)
-node server/test-deep-verification.js
-
-# Code quality & type safety
+npm run test:deep           # RBAC, stock deduction, returns
+npm run test:offline        # replayed writes are applied exactly once
+npm run test:parity         # device query engine matches the server's results
+npm run test:offline-e2e    # real Chrome: go offline, create a customer and a bill, come back online
 npm run lint
-npm run typecheck
-
-# Production build validation
 npm run build
 ```
+
+`test:offline-e2e` needs Google Chrome installed (it uses Playwright with the Chrome
+channel; set `PW_CHANNEL` to use another browser).
+
+Known stale suites: `npm test` (expects sample barcode data that is not loaded),
+`test:client` and `test:qa` (hard-coded September 2026 rate dates). Their failures are in
+the tests, not the app.
+
+---
+
+## Deploying
+
+Production runs on MilesWeb as its own Node.js app on its own subdomain.
+
+```bash
+npm run release             # builds the web app and writes release/jewelx.zip
+```
+
+Then follow [`deploy/milesweb/DEPLOY.md`](deploy/milesweb/DEPLOY.md). It covers the
+subdomain and SSL, the Node app and environment, the PHP bridge, creating the platform
+owner account, installing the app on laptops and phones, updates and backups.
+
+### Backups
+
+```bash
+pg_dump "$DATABASE_URL" -n jewelx -F c -f jewelx_$(date +%Y%m%d).dump
+pg_restore --clean --if-exists -d "$DATABASE_URL" jewelx_YYYYMMDD.dump
+```
+
+The Render staging service (`render.yaml`) is the old pre-JewelX deployment and is not
+used for production.

@@ -10,6 +10,7 @@ import ShopSwitcher from "@/components/ShopSwitcher";
 import PWAInstallButton from "@/components/PWAInstallButton";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { OfflineStatusBanner, ConnectionIndicator } from "@/components/OfflineStatusBanner";
+import { queueCounts } from "@/offline/queue";
 import {
   LayoutDashboard, Receipt, History, Users, Truck, ShoppingBag,
   ClipboardList, Hammer, Shield, Database, Percent, Settings as SettingsIcon, SlidersHorizontal,
@@ -91,6 +92,13 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
 
   const handleLogout = async () => {
+    // Signing out wipes this device's copy, including changes not yet synced: warn first.
+    const { pending, failed } = await queueCounts().catch(() => ({ pending: 0, failed: 0 }));
+    const waiting = pending + failed;
+    if (waiting > 0 && !window.confirm(
+      `${waiting} offline change${waiting === 1 ? " has" : "s have"} not reached the server yet. ` +
+      "Signing out now deletes them from this device.\n\nConnect to the internet and wait for sync, or press OK to sign out anyway."
+    )) return;
     await logout();
     window.location.href = "/login";
   };

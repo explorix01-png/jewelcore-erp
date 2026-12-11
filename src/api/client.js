@@ -74,6 +74,8 @@ const request = async (url, options = {}) => {
     }
     const err = new Error(errorData.error || errorData.message || `Request failed with status ${res.status}`);
     err.status = res.status;
+    // Gateway/bridge says the server is down or starting: same as no connection (device data, queued saves).
+    if (res.status === 502 || res.status === 503 || res.status === 504) err.isNetworkError = true;
     err.data = errorData;
     err.response = { status: res.status, data: errorData };
     throw err;

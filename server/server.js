@@ -34,7 +34,8 @@ if (isProduction) {
   }
 }
 
-const PORT = process.env.PORT || 3001;
+// APP_PORT wins over a host-assigned PORT: on MilesWeb JewelX sits behind a PHP bridge that expects a fixed port.
+const PORT = process.env.APP_PORT || process.env.PORT || 3001;
 
 const app = express();
 

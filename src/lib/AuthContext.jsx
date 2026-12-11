@@ -100,7 +100,8 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = (shouldRedirect = true) => {
+  // Resolves after the device copy is wiped (api.auth.logout), so callers can navigate safely afterwards.
+  const logout = async (shouldRedirect = true) => {
     setUser(null);
     setIsAuthenticated(false);
     setSession(null);
@@ -110,10 +111,10 @@ export const AuthProvider = ({ children }) => {
     
     if (shouldRedirect) {
       // Safe, clean redirect to /login
-      api.auth.logout('/login');
+      await api.auth.logout('/login');
     } else {
       // Just remove the token without redirect
-      api.auth.logout();
+      await api.auth.logout();
     }
   };
 

@@ -1,6 +1,7 @@
 #env
 .env
 .env.*
+!.env.example
 
 # Logs
 /logs
@@ -51,3 +52,6 @@ terraform/.terraform.lock.hcl
 uploads/*
 !uploads/.gitkeep
 
+
+# Release builds (deploy/build-release.mjs)
+release/
