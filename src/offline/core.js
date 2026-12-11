@@ -143,7 +143,11 @@ export async function functionCall(name, payload, networkCall) {
   const kind = classifyFunction(name, payload);
   const what = functionLabel(name, payload);
   if (kind === "read") {
-    return cachedRead(`fn|${scope()}|${name}|${JSON.stringify(payload || {})}`, () => networkCall(undefined), what);
+    // The session is cached per user only: it is what tells the app which shop is active after an offline restart.
+    const cacheKey = name === "resolveSession"
+      ? `session|${(transport.getToken() || "").slice(-24)}`
+      : `fn|${scope()}|${name}|${JSON.stringify(payload || {})}`;
+    return cachedRead(cacheKey, () => networkCall(undefined), what);
   }
   const key = newKey();
   if (kind === "online") {

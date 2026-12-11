@@ -23,7 +23,7 @@ test.describe('PHASE 2 — Authentication, Session & Route Protection', () => {
   test('Valid credentials log in successfully and redirect to dashboard', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Email').fill('admin@jewelcore.local');
-    await page.getByLabel('Password').fill('Admin@JewelCore2026');
+    await page.getByLabel('Password').fill('Admin@JewelX2026');
     await page.getByRole('button', { name: 'Log in' }).click();
 
     // Verify redirection to Dashboard
@@ -35,7 +35,7 @@ test.describe('PHASE 2 — Authentication, Session & Route Protection', () => {
     // Log in
     await page.goto('/login');
     await page.getByLabel('Email').fill('admin@jewelcore.local');
-    await page.getByLabel('Password').fill('Admin@JewelCore2026');
+    await page.getByLabel('Password').fill('Admin@JewelX2026');
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page.getByText('Store Performance Hub')).toBeVisible();
 
@@ -63,7 +63,7 @@ test.describe('PHASE 2 — Authentication, Session & Route Protection', () => {
     // Log in
     await page.goto('/login');
     await page.getByLabel('Email').fill('admin@jewelcore.local');
-    await page.getByLabel('Password').fill('Admin@JewelCore2026');
+    await page.getByLabel('Password').fill('Admin@JewelX2026');
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page.getByText('Store Performance Hub')).toBeVisible();
 

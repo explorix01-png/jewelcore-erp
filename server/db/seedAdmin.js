@@ -76,6 +76,7 @@ export async function seedLocalAdmin() {
     const shopId = crypto.randomUUID();
     const defaultShop = {
       id: shopId,
+      tenant_id: shopId, // a shop is its own tenant (same as onboardShop)
       shop_name: 'Royal Jewellers',
       owner_name: fullName,
       phone: '9876543210',
@@ -106,9 +107,9 @@ export async function seedLocalAdmin() {
   const shopId = primaryShop.id;
   const shopName = primaryShop.data?.shop_name || 'Royal Jewellers';
 
-  // Ensure shop has onboarding_completed: true
-  if (!primaryShop.data?.onboarding_completed) {
-    await entityService.update('ShopSettings', shopId, { onboarding_completed: true });
+  // Ensure shop has onboarding_completed: true and is its own tenant (older seeds lacked tenant_id)
+  if (!primaryShop.data?.onboarding_completed || primaryShop.data?.tenant_id !== shopId) {
+    await entityService.update('ShopSettings', shopId, { onboarding_completed: true, tenant_id: shopId });
   }
 
   // 4. Ensure ShopMembership exists for this user and shop

@@ -42,7 +42,7 @@ async function runTests() {
     // If backend server is already running as a daemon, it holds the pgdata file lock.
     // Admin was already seeded during server boot.
   }
-  const testPassword = process.env.TEST_ADMIN_PASSWORD || 'Admin@JewelCore2026';
+  const testPassword = process.env.TEST_ADMIN_PASSWORD || 'Admin@JewelX2026';
 
   const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
     method: 'POST',

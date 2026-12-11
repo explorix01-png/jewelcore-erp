@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 
 export const TEST_ADMIN_USER = {
   email: 'admin@jewelcore.local',
-  password: 'Admin@JewelCore2026',
+  password: 'Admin@JewelX2026',
   name: 'Admin User',
   role: 'admin',
 };

@@ -60,7 +60,7 @@ async function runE2E() {
   } catch (_) {
     // Backend server holds lock
   }
-  const testPassword = process.env.TEST_ADMIN_PASSWORD || 'Admin@JewelCore2026';
+  const testPassword = process.env.TEST_ADMIN_PASSWORD || 'Admin@JewelX2026';
 
   const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
     method: 'POST',

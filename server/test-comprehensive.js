@@ -70,7 +70,7 @@ async function runAllTests() {
   } catch (_) {
     // If backend daemon is active, db lock is held by server; admin is already seeded
   }
-  const testPassword = process.env.TEST_ADMIN_PASSWORD || 'Admin@JewelCore2026';
+  const testPassword = process.env.TEST_ADMIN_PASSWORD || 'Admin@JewelX2026';
 
   let authToken = '';
   let authUser = null;

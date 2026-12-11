@@ -290,5 +290,8 @@ export const client = {
 configureOffline({ request, getActiveShopId, getToken });
 configureSync({ getToken });
 
+// Diagnostics and end-to-end tests (tests/offline-e2e.mjs). Grants nothing extra: page scripts can already call the API.
+if (typeof window !== 'undefined') window.__JEWELX_API__ = client;
+
 export const api = client;
 export default client;
