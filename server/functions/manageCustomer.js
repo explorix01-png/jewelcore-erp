@@ -28,6 +28,12 @@ export default async function(req) {
     if (action === 'create') {
       if (!safeFields.name) return Response.json({ error: 'Name required' }, { status: 400 });
       if (!safeFields.customer_code) safeFields.customer_code = `CUST-${Date.now().toString().slice(-6)}`;
+      // Offline-created customers carry their own id so bills made offline can refer to them.
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str(data.id))) {
+        const clash = await appClient.asServiceRole.entities.Customer.get(str(data.id)).catch(() => null);
+        if (clash) return Response.json({ success: true, id: clash.id, customer: clash });
+        safeFields.id = str(data.id);
+      }
       const created = await appClient.asServiceRole.entities.Customer.create(safeFields);
       await writeAudit(appClient, { action: 'create', module: 'customers', record_id: created.id, new_value: safeFields, user_id: user.id, user_name: user.full_name || user.email || '', user_role: ctx.role });
       return Response.json({ success: true, id: created.id, customer: created });

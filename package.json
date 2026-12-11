@@ -15,6 +15,7 @@
     "test:deep": "node server/test-deep-verification.js",
     "test:multitenancy": "node server/test-multitenancy.js",
     "test:security": "node server/test-security.js",
+    "test:offline": "node server/test-offline-sync.js",
     "test:qa": "node server/test-e2e-qa.js",
     "test:client": "node server/test-client-requirements.js",
     "test:all": "node server/test-comprehensive.js && node server/test-server.js && node server/test-multitenancy.js && node server/test-auth-redirects.js && node server/test-postgres.js && node server/test-deep-verification.js && node server/test-client-requirements.js && node server/test-e2e-qa.js",

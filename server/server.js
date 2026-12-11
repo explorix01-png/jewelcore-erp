@@ -13,6 +13,7 @@ import { db } from './db/database.js';
 import { initSchema, ENTITY_TABLES } from './db/schema.js';
 import { entityService } from './db/entityService.js';
 import { requestLogger } from './middleware/requestLogger.js';
+import { idempotent, ensureIdempotencyTable } from './middleware/idempotency.js';
 
 dotenv.config();
 
@@ -644,7 +645,7 @@ app.get('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, async (
   }
 });
 
-app.post('/api/entities/:entity', requireEntityAuth, userRecordGuard, async (req, res) => {
+app.post('/api/entities/:entity', requireEntityAuth, userRecordGuard, idempotent, async (req, res) => {
   try {
     const { entity } = req.params;
     const userRole = req._user.active_shop_role || req._user.role;
@@ -659,7 +660,7 @@ app.post('/api/entities/:entity', requireEntityAuth, userRecordGuard, async (req
   }
 });
 
-app.put('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, async (req, res) => {
+app.put('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, idempotent, async (req, res) => {
   try {
     const { entity, id } = req.params;
     const userRole = req._user.active_shop_role || req._user.role;
@@ -681,7 +682,7 @@ app.put('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, async (
   }
 });
 
-app.delete('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, async (req, res) => {
+app.delete('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, idempotent, async (req, res) => {
   try {
     const { entity, id } = req.params;
     const userRole = req._user.active_shop_role || req._user.role;
@@ -746,7 +747,7 @@ app.post('/api/entities/:entity/delete-many', requireEntityAuth, userRecordGuard
 // Dynamically cache imported function handlers
 const functionHandlers = new Map();
 
-app.post('/api/functions/:name', async (req, res) => {
+app.post('/api/functions/:name', idempotent, async (req, res) => {
   const functionName = req.params.name;
   try {
     let handler = functionHandlers.get(functionName);
@@ -830,6 +831,7 @@ if (fs.existsSync(distDir)) {
 const server = app.listen(PORT, '0.0.0.0', async () => {
   try {
     await initSchema();
+    await ensureIdempotencyTable();
     schemaReady = true;
     if (!isProduction) {
       try {
