@@ -13,7 +13,8 @@ import { OfflineStatusBanner, ConnectionIndicator } from "@/components/OfflineSt
 import {
   LayoutDashboard, Receipt, History, Users, Truck, ShoppingBag,
   ClipboardList, Hammer, Shield, Database, Percent, Settings as SettingsIcon, SlidersHorizontal,
-  LogOut, Menu, X, Coins, BookOpen, Plus, ChevronRight, Gem
+  LogOut, Menu, X, Coins, BookOpen, Plus, ChevronRight, Gem,
+  KeyRound,
 } from "lucide-react";
 
 const NAV = [
@@ -227,6 +228,13 @@ export default function Layout() {
               )}
             </div>
           </div>
+          <Link
+            to="/account"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 transition-colors shrink-0"
+            title="My account / change password"
+          >
+            <KeyRound className="w-4 h-4" />
+          </Link>
           <button
             onClick={handleLogout}
             className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"

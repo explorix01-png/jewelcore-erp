@@ -34,6 +34,7 @@ const MasterConfig = lazy(() => import("@/pages/MasterConfig"));
 const AdminControl = lazy(() => import("@/pages/AdminControl"));
 const DataManagement = lazy(() => import("@/pages/DataManagement"));
 const Onboarding = lazy(() => import("@/pages/Onboarding"));
+const Account = lazy(() => import("@/pages/Account"));
 const WorkflowGuide = lazy(() => import("@/pages/WorkflowGuide"));
 // Add page imports here
 
@@ -109,6 +110,7 @@ const AuthenticatedApp = () => {
           <Route path="/admin" element={<AdminControl />} />
           <Route path="/data" element={<DataManagement />} />
           <Route path="/workflow" element={<WorkflowGuide />} />
+          <Route path="/account" element={<Account />} />
         </Route>
       </Route>
       <Route path="*" element={<PageNotFound />} />

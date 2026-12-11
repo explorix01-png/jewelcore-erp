@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Shield, UserPlus, Mail, Ban, RotateCcw, Trash2, Loader2 } from "lucide-react";
+import { Shield, UserPlus, Mail, Ban, RotateCcw, Trash2, Loader2, KeyRound } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 // Admin Control — tenant-scoped user/membership management via manageMembers backend.
@@ -47,6 +47,17 @@ export default function AdminControl() {
       const res = await base44.functions.invoke("manageMembers", { action: "update_role", membership_id: membershipId, role: newRole });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
       load();
+    } catch (e) { alert("Failed: " + (e.response?.data?.error || e.message)); }
+  };
+
+  // No email service: the admin sets a new password and tells the person.
+  const resetPassword = async (m) => {
+    const password = window.prompt(`New password for ${m.user_email} (at least 8 characters):`);
+    if (!password) return;
+    try {
+      const res = await base44.functions.invoke("manageMembers", { action: "reset_password", membership_id: m.id, password });
+      if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
+      alert(`Password reset. Give ${m.user_email} the new password; they can change it in Settings.`);
     } catch (e) { alert("Failed: " + (e.response?.data?.error || e.message)); }
   };
 
@@ -189,6 +200,15 @@ export default function AdminControl() {
                         )}
                         {!isCurrent && (
                           <button
+                            onClick={() => resetPassword(m)}
+                            className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-700 transition-colors"
+                            title="Reset password"
+                          >
+                            <KeyRound className="w-4 h-4" />
+                          </button>
+                        )}
+                        {!isCurrent && (
+                          <button
                             onClick={() => setDeleteTarget(m)}
                             className="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors"
                             title="Remove Member"
@@ -281,6 +301,7 @@ function InviteDialog({ open, onClose, onInvited }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState("staff");
+  const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
 
   const invite = async () => {
@@ -288,11 +309,13 @@ function InviteDialog({ open, onClose, onInvited }) {
     setSaving(true);
     try {
       const res = await base44.functions.invoke("manageMembers", {
-        action: "invite", email, name, role,
+        action: "invite", email, name, role, password,
       });
       if (!res.data?.success) { alert(res.data?.error || "Failed"); return; }
-      alert(`Invitation sent to ${email} as ${role}`);
-      onClose(); setEmail(""); setName(""); setRole("staff");
+      alert(res.data.existing_account
+        ? `${email} already has a JewelX login and was added as ${role}. They log in with their own password.`
+        : `${email} added as ${role}. Give them this starting password: ${password}\nThey can change it in Settings → Change password.`);
+      onClose(); setEmail(""); setName(""); setRole("staff"); setPassword("");
       onInvited();
     } catch (e) { alert("Failed: " + (e.response?.data?.error || e.message)); }
     finally { setSaving(false); }
@@ -304,6 +327,11 @@ function InviteDialog({ open, onClose, onInvited }) {
       <div className="space-y-3 py-2">
         <div><Label>{t("common.name")}</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Optional" /></div>
         <div><Label>Email *</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+        <div>
+          <Label>Starting password *</Label>
+          <Input type="text" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+          <p className="text-xs text-muted-foreground mt-1">Give this password to the person. Not needed if they already have a JewelX login.</p>
+        </div>
         <div><Label>Role</Label>
           <Select value={role} onValueChange={setRole}>
             <SelectTrigger><SelectValue /></SelectTrigger>
@@ -318,7 +346,7 @@ function InviteDialog({ open, onClose, onInvited }) {
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
         <Button onClick={invite} disabled={saving || !email}>
-          {saving ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Sending...</> : <><Mail className="w-4 h-4 mr-1" /> Send Invite</>}
+          {saving ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Adding...</> : <><Mail className="w-4 h-4 mr-1" /> Add user</>}
         </Button>
       </DialogFooter>
     </DialogContent></Dialog>

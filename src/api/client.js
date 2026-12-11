@@ -136,6 +136,13 @@ export const client = {
       });
     },
 
+    changePassword: async ({ currentPassword, newPassword }) => {
+      return request('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
+      });
+    },
+
     resetPassword: async ({ resetToken, newPassword }) => {
       return request('/api/auth/reset-password', {
         method: 'POST',
