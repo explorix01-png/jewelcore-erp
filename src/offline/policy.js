@@ -50,3 +50,21 @@ export function entityLabel(entity, method) {
   const verb = method === "POST" ? "New" : method === "DELETE" ? "Delete" : "Update";
   return `${verb} ${entity.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`;
 }
+
+// Queued updates to these records carry the version they were made from, so a change made meanwhile on another
+// device is detected on sync (conflict) instead of being overwritten.
+const UPDATE_TARGET = {
+  manageCustomer: { entity: "Customer", actions: ["update"] },
+  manageSupplier: { entity: "Supplier", actions: ["update"] },
+  manageKaragir: { entity: "Karagir", actions: ["update"] },
+  manageOrder: { entity: "CustomerOrder", actions: ["update", "status_change"] },
+  manageKaragirOrder: { entity: "KaragirOrder", actions: ["update", "status_change"] },
+  manageInventory: { entity: "InventoryItem", actions: ["edit_metadata"] },
+};
+
+/** {entity, id} of the record a queued function call updates, or null. */
+export function updateTarget(name, payload = {}) {
+  const t = UPDATE_TARGET[name];
+  if (!t || !payload || !payload.id || !t.actions.includes(payload.action)) return null;
+  return { entity: t.entity, id: String(payload.id) };
+}

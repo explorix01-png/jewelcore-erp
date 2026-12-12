@@ -41,7 +41,7 @@ async function runTests() {
   const testEmail = `admin_${Date.now()}@example.com`;
   const regRes = await fetchJson('/api/auth/register', {
     method: 'POST',
-    body: JSON.stringify({
+    body: JSON.stringify({ phone: '9876543210',
       email: testEmail,
       password: 'password123',
       full_name: 'Super Admin',

@@ -4,6 +4,9 @@
 // because the connection dropped after the server had already saved it).
 import { db } from '../db/database.js';
 
+// Not stored: 401/409/428 depend on state that changes (sign-in, record versions, the master password), so a retry is re-checked.
+const TRANSIENT = new Set([401, 409, 428]);
+
 const KEY_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
 const KEEP_DAYS = 30;
 
@@ -39,7 +42,7 @@ export function idempotent(req, res, next) {
       // Capture the response once it is produced and store it for replays.
       const originalJson = res.json.bind(res);
       res.json = (body) => {
-        if (res.statusCode < 500) {
+        if (res.statusCode < 500 && !TRANSIENT.has(res.statusCode)) {
           db.query(
             `INSERT INTO _idempotency (key, user_id, tenant_id, status, body) VALUES ($1, $2, $3, $4, $5::jsonb)
              ON CONFLICT (user_id, key) DO NOTHING`,

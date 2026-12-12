@@ -4,43 +4,44 @@
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
+    /* Explorix Jewel ERP light theme: grey page, white cards, deep-ink primary, restrained gold accent. */
+    --background: 220 18% 97%;          /* #f5f6f8 */
+    --foreground: 221 43% 11%;          /* #101828 */
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 221 43% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 38 92% 50%;
-    --primary-foreground: 222 47% 11%;
-    --secondary: 210 25% 95%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 20% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 38 92% 95%;
-    --accent-foreground: 38 92% 30%;
-    --destructive: 0 84% 60%;
+    --popover-foreground: 221 43% 11%;
+    --primary: 220 30% 16%;             /* #1c2434 ink */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 216 24% 96%;           /* #f2f4f7 */
+    --secondary-foreground: 221 43% 11%;
+    --muted: 216 24% 96%;
+    --muted-foreground: 221 13% 46%;    /* #667085 */
+    --accent: 42 55% 94%;               /* #f8f3e7 gold tint */
+    --accent-foreground: 40 44% 42%;    /* #9a7b3c */
+    --destructive: 4 76% 40%;           /* #b42318 */
     --destructive-foreground: 0 0% 100%;
-    --border: 214 20% 90%;
-    --input: 214 20% 90%;
-    --ring: 38 92% 50%;
-    --chart-1: 38 92% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 217 91% 60%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 12 76% 61%;
-    --radius: 0.625rem;
-    --font-heading: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-display: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --border: 218 17% 91%;              /* #e4e7ec */
+    --input: 217 16% 84%;               /* #d0d5dd */
+    --ring: 220 30% 16%;
+    --chart-1: 41 49% 48%;              /* gold #b8913f */
+    --chart-2: 160 60% 35%;
+    --chart-3: 217 70% 45%;
+    --chart-4: 270 45% 50%;
+    --chart-5: 4 70% 50%;
+    --radius: 0.5rem;
+    --font-heading: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-display: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-    --sidebar-background: 222 47% 7%;
-    --sidebar-foreground: 215 20% 75%;
-    --sidebar-primary: 38 92% 50%;
-    --sidebar-primary-foreground: 222 47% 11%;
-    --sidebar-accent: 217 33% 13%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 217 33% 15%;
-    --sidebar-ring: 38 92% 50%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 222 16% 32%;
+    --sidebar-primary: 220 30% 16%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 42 55% 94%;
+    --sidebar-accent-foreground: 220 30% 16%;
+    --sidebar-border: 218 17% 91%;
+    --sidebar-ring: 220 30% 16%;
   }
 
   .dark {

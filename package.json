@@ -16,6 +16,7 @@
     "test:deep": "node server/test-deep-verification.js",
     "test:multitenancy": "node server/test-multitenancy.js",
     "test:security": "node server/test-security.js",
+    "test:account": "node server/test-account-security.js",
     "test:offline": "node server/test-offline-sync.js",
     "test:parity": "node server/test-offline-parity.js",
     "test:offline-e2e": "node tests/offline-e2e.mjs",

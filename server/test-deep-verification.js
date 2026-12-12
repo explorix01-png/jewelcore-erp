@@ -40,7 +40,7 @@ async function runDeepVerification() {
   const adminEmail = `verify_admin_${Date.now()}@example.com`;
   const regAdmin = await fetchJson('/api/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email: adminEmail, password: 'password123', full_name: 'Audit Admin' })
+    body: JSON.stringify({ phone: '9876543210', email: adminEmail, password: 'password123', full_name: 'Audit Admin' })
   });
   if (!regAdmin.ok || !regAdmin.data.token) throw new Error('Admin registration failed');
   const adminToken = regAdmin.data.token;
@@ -55,7 +55,7 @@ async function runDeepVerification() {
   const staffEmail = `verify_staff_${Date.now()}@example.com`;
   const regStaff = await fetchJson('/api/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email: staffEmail, password: 'password123', full_name: 'Sales Staff', role: 'user', active_shop_role: 'staff' })
+    body: JSON.stringify({ phone: '9876543210', email: staffEmail, password: 'password123', full_name: 'Sales Staff', role: 'user', active_shop_role: 'staff' })
   });
   if (!regStaff.ok || !regStaff.data.token) throw new Error('Staff registration failed');
   const staffHeaders = { Authorization: `Bearer ${regStaff.data.token}` };

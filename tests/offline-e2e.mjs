@@ -19,6 +19,12 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures++;
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const PIN = '2580';
+// Setting a PIN needs OK; the unlock screen opens by itself once the PIN is complete.
+const typePin = async (page, pin, { ok = true } = {}) => {
+  for (const d of pin) await page.click(`.pin-key:text-is("${d}")`);
+  if (ok) await page.click('.pin-key:text-is("OK")');
+};
 
 async function until(fn, ms = 20000, step = 250) {
   const end = Date.now() + ms;
@@ -90,10 +96,31 @@ async function run() {
     await page.fill('#password', ADMIN.password);
     await page.click('button[type="submit"]');
     await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30000 });
+    // First sign-in on this device: choose a PIN (twice), then the master-password step (later).
+    const pinStep = await until(() => page.locator('text=Set a PIN for this device').first().isVisible(), 15000);
+    check('First sign-in asks for a PIN for this device', Boolean(pinStep));
+    await typePin(page, PIN);
+    await until(() => page.locator('text=Enter the PIN again').first().isVisible(), 5000);
+    await typePin(page, PIN);
+    const masterStep = await until(() => page.locator('text=Protect your account').first().isVisible(), 15000);
+    if (masterStep) await page.click('text=Remind me later');
+    await until(() => page.locator('.jx-sidebar').first().isVisible(), 20000);
     const swReady = await until(() => page.evaluate(() => navigator.serviceWorker?.controller != null || navigator.serviceWorker.ready.then(() => true)), 20000);
     check('Service worker installed', Boolean(swReady));
     const warmed = await until(async () => (await idbCount(page, 'records')) >= 9, 30000);
     check('Shop data copied to the device after sign-in', Boolean(warmed), `records=${await idbCount(page, 'records')}`);
+    const sealed = await page.evaluate((needle) => new Promise((resolve) => {
+      const req = indexedDB.open('jewelx-offline');
+      req.onsuccess = () => {
+        const g = req.result.transaction('records').objectStore('records').getAll();
+        g.onsuccess = () => resolve({
+          all: g.result.length,
+          boxed: g.result.filter((r) => r.box && r.box.ct && !r.data).length,
+          plain: g.result.filter((r) => JSON.stringify(r).includes(needle)).length,
+        });
+      };
+    }), seeded[0]);
+    check('Shop data on the device is encrypted (no readable customer names)', sealed.all > 0 && sealed.boxed === sealed.all && sealed.plain === 0, JSON.stringify(sealed));
     const token = await page.evaluate(() => localStorage.getItem('token'));
     const shop = await page.evaluate(() => localStorage.getItem('active_shop_id'));
 
@@ -122,6 +149,19 @@ async function run() {
     check('Offline customer shows in the list straight away', Boolean(shown));
     const banner = await until(() => page.locator('text=change waiting').first().isVisible(), 5000);
     check('Banner says a change is waiting', Boolean(banner));
+
+    // 3b. A new window with no internet: the PIN opens the encrypted data on this device.
+    const page2 = await context.newPage();
+    await page2.goto(`${BASE}/customers`);
+    const askedPin = await until(() => page2.locator('.pin-dots').first().isVisible(), 20000);
+    check('New window offline asks for the PIN', Boolean(askedPin));
+    await typePin(page2, '1111', { ok: false });
+    const wrong = await until(() => page2.locator('text=Wrong PIN').first().isVisible(), 5000);
+    check('A wrong PIN is refused', Boolean(wrong));
+    await typePin(page2, PIN, { ok: false });
+    const unlocked = await until(() => page2.locator(`text=${name}`).first().isVisible(), 20000);
+    check('The right PIN opens the app offline with this device\'s data', Boolean(unlocked));
+    await page2.close();
 
     // 4. Back online: the change syncs by itself.
     await context.setOffline(false);

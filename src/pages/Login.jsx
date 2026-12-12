@@ -35,6 +35,11 @@ export default function Login() {
     }
   };
 
+  const params = new URLSearchParams(window.location.search);
+  const notice = params.get("removed") ? "This device was removed from the account, and its copy of the shop data was erased. Sign in again to use it."
+    : params.get("wiped") ? "Too many wrong attempts: this device's copy of the shop data was erased for safety. Sign in to download it again."
+    : params.get("secure") ? "JewelX now encrypts the shop data on each device. Sign in once to secure this device." : "";
+
   const registerTarget = returnTo && returnTo !== "/" && returnTo !== "/login"
     ? `/register?returnTo=${encodeURIComponent(returnTo)}`
     : "/register";
@@ -46,6 +51,7 @@ export default function Login() {
       footer={<>New jewellery shop?<Link to={registerTarget}>Create account</Link></>}
     >
       <form className="auth-form" onSubmit={handleSubmit}>
+        {notice && !error && <div className="auth-note" role="status">{notice}</div>}
         <AuthError>{error}</AuthError>
         <AuthInput id="email" icon="user" type="email" placeholder="Email" autoComplete="username" value={email}
           onChange={(e) => setEmail(e.target.value)} required autoFocus aria-label="Email" />

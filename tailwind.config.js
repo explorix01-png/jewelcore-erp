@@ -10,6 +10,13 @@ module.exports = {
   			sm: 'calc(var(--radius) - 4px)'
   		},
   		colors: {
+			// Brand gold (same family as Explorix Jewel ERP: #b8913f). Replaces Tailwind's orange-leaning amber
+			// everywhere the pages use amber-* classes.
+			amber: {
+				50: '#fbf8f1', 100: '#f6eedb', 200: '#ecdcb4', 300: '#dfc488', 400: '#cfab5c',
+				500: '#b8913f', 600: '#9a7b3c', 700: '#7c6131', 800: '#5e4a27', 900: '#43351d', 950: '#2a2112'
+			},
+			ink: { DEFAULT: '#1c2434', hover: '#2c3649', soft: '#eef0f4' },
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {

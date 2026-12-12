@@ -227,44 +227,72 @@ export function useVoiceAssistant() {
   }, [goNavigate, runQuery, dispatchUnderstood, say, fail, t, lang, canAny, navigate]);
 
   // --- Speech recognition ---
+  // Every tap makes a fresh recognizer in the chosen language. The previous one is aborted first and its late
+  // events are ignored, so the mic can be used again and again without closing the panel or reloading.
+  const heardRef = useRef(false);
   const startListening = useCallback(() => {
-    setError(""); setReply(""); setDisambiguation(null); setConfirm(null); setInterimTranscript("");
+    setError(""); setReply(""); setTranscript(""); setDisambiguation(null); setConfirm(null); setInterimTranscript("");
     if (!recognitionSupported()) { fail(t("voice.micUnsupported")); return; }
+    stopSpeaking();
+    const old = recRef.current;
+    recRef.current = null;
+    if (old) { try { old.abort(); } catch {} }
     const rec = createRecognition(lang);
     if (!rec) { fail(t("voice.micUnsupported")); return; }
     recRef.current = rec;
+    heardRef.current = false;
+    const current = () => recRef.current === rec;
     setStatus("listening");
 
     rec.onresult = (e) => {
+      if (!current()) return;
       let interim = "";
       let final = "";
       for (let i = 0; i < e.results.length; i++) {
-        if (e.results[i].isFinal) {
-          final += e.results[i][0].transcript;
-        } else {
-          interim += e.results[i][0].transcript;
-        }
+        if (e.results[i].isFinal) final += e.results[i][0].transcript;
+        else interim += e.results[i][0].transcript;
       }
       if (interim) setInterimTranscript(interim);
       if (final) {
+        heardRef.current = true;
         setInterimTranscript("");
         processCommand(final);
       }
     };
     rec.onerror = (e) => {
+      if (!current() || e.error === "aborted") return;
+      heardRef.current = true; // the error is the outcome
       if (e.error === "not-allowed" || e.error === "service-not-allowed") fail(t("voice.micDenied"));
       else if (e.error === "no-speech") fail(t("voice.noSpeech"));
       else fail(t("voice.error"));
     };
-    rec.onend = () => { if (recRef.current === rec) { /* status set by processCommand */ } };
-    try { rec.start(); } catch { fail(t("voice.error")); }
+    rec.onend = () => {
+      if (!current()) return;
+      recRef.current = null;
+      // Ended without hearing anything: back to "Tap to speak" instead of staying on "Listening…".
+      if (!heardRef.current) { setInterimTranscript(""); setStatus((s) => (s === "listening" ? "idle" : s)); }
+    };
+    // Some browsers refuse start() right after the previous session; retry once a moment later.
+    try { rec.start(); } catch {
+      setTimeout(() => { if (!current()) return; try { rec.start(); } catch { fail(t("voice.error")); } }, 250);
+    }
   }, [lang, processCommand, fail, t]);
 
   const stopListening = useCallback(() => {
-    if (recRef.current) { try { recRef.current.stop(); } catch {} }
-    setStatus("idle");
+    const rec = recRef.current;
+    if (rec) { try { rec.stop(); } catch {} }
+    setStatus((s) => (s === "listening" ? "idle" : s));
     setInterimTranscript("");
   }, []);
+
+  // Closing the panel stops the mic; changing the language while listening restarts it in the new language.
+  useEffect(() => { if (!open && recRef.current) { const r = recRef.current; recRef.current = null; try { r.abort(); } catch {} setStatus("idle"); } }, [open]);
+  const langRef = useRef(lang);
+  useEffect(() => {
+    if (langRef.current === lang) return;
+    langRef.current = lang;
+    if (recRef.current) startListening();
+  }, [lang, startListening]);
 
   const submitText = useCallback((text) => { processCommand(text); }, [processCommand]);
 

@@ -20,9 +20,13 @@ async function ensureServerRunning() {
   }
 }
 
+// Sensitive actions need the acting user's master password: every test user gets one, and every request carries it.
+const MASTER = 'Master#Test2026';
+const setMaster = (token, password = 'Password123!') => api('/api/auth/security/master', { method: 'POST', token, body: { password, new_master: MASTER } });
+
 async function api(path, { method = 'GET', body, token, tenantId } = {}) {
   const headers = { 'Content-Type': 'application/json' };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (token) { headers['Authorization'] = `Bearer ${token}`; headers['x-master-password'] = encodeURIComponent(MASTER); }
   if (tenantId) {
     headers['x-tenant-id'] = tenantId;
     headers['x-shop-id'] = tenantId;
@@ -60,7 +64,7 @@ async function runTests() {
   const adminAEmail = `admin_a_${timestamp}@jeweltest.com`;
   const regAdminA = await api('/api/auth/register', {
     method: 'POST',
-    body: { email: adminAEmail, password: 'Password123!', full_name: 'Admin Tenant A', role: 'user' }
+    body: { phone: '9876543210', email: adminAEmail, password: 'Password123!', full_name: 'Admin Tenant A', role: 'user' }
   });
   const tokenAdminA = regAdminA.data.token;
   const userAdminA = regAdminA.data.user;
@@ -68,7 +72,7 @@ async function runTests() {
   const staffAEmail = `staff_a_${timestamp}@jeweltest.com`;
   const regStaffA = await api('/api/auth/register', {
     method: 'POST',
-    body: { email: staffAEmail, password: 'Password123!', full_name: 'Staff Tenant A', role: 'user' }
+    body: { phone: '9876543210', email: staffAEmail, password: 'Password123!', full_name: 'Staff Tenant A', role: 'user' }
   });
   const tokenStaffA = regStaffA.data.token;
   const userStaffA = regStaffA.data.user;
@@ -77,7 +81,7 @@ async function runTests() {
   const adminBEmail = `admin_b_${timestamp}@jeweltest.com`;
   const regAdminB = await api('/api/auth/register', {
     method: 'POST',
-    body: { email: adminBEmail, password: 'Password123!', full_name: 'Admin Tenant B', role: 'user' }
+    body: { phone: '9876543210', email: adminBEmail, password: 'Password123!', full_name: 'Admin Tenant B', role: 'user' }
   });
   const tokenAdminB = regAdminB.data.token;
   const userAdminB = regAdminB.data.user;
@@ -85,12 +89,16 @@ async function runTests() {
   const staffBEmail = `staff_b_${timestamp}@jeweltest.com`;
   const regStaffB = await api('/api/auth/register', {
     method: 'POST',
-    body: { email: staffBEmail, password: 'Password123!', full_name: 'Staff Tenant B', role: 'user' }
+    body: { phone: '9876543210', email: staffBEmail, password: 'Password123!', full_name: 'Staff Tenant B', role: 'user' }
   });
   const tokenStaffB = regStaffB.data.token;
   const userStaffB = regStaffB.data.user;
 
-  console.log('✓ Created 4 test users: Admin A, Staff A, Admin B, Staff B');
+  for (const tk of [tokenAdminA, tokenStaffA, tokenAdminB, tokenStaffB]) {
+    const m = await setMaster(tk);
+    if (m.status !== 200) throw new Error(`master password setup failed: ${JSON.stringify(m.data)}`);
+  }
+  console.log('✓ Created 4 test users: Admin A, Staff A, Admin B, Staff B (master passwords set)');
 
   // 2. Onboard Tenant A and Tenant B
   console.log('\n[STEP 2] Onboarding Two Isolated Jewellery Shops...');

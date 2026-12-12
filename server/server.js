@@ -14,6 +14,8 @@ import { initSchema, ENTITY_TABLES } from './db/schema.js';
 import { entityService } from './db/entityService.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { idempotent, ensureIdempotencyTable } from './middleware/idempotency.js';
+import { ensureSecuritySchema, registerDevice, isDeviceRevoked, isSensitive, checkMaster, registerSecurityRoutes } from './security/accountSecurity.js';
+import { registerSyncRoutes, readBase, checkBaseVersion, notify } from './sync/syncRoutes.js';
 
 dotenv.config();
 
@@ -124,7 +126,12 @@ app.use(async (req, res, next) => {
       const decoded = jwt.verify(token, JWT_SECRET);
       const userRes = await db.query('SELECT * FROM _auth_users WHERE id = $1', [decoded.id]);
       const row = userRes.rows[0];
+      // A device the owner removed from the account is signed out (its app then wipes the local copy).
+      if (row && decoded.did && schemaReady && await isDeviceRevoked(db, row.id, decoded.did)) {
+        return res.status(401).json({ error: 'This device was removed from the account. Sign in again.', code: 'DEVICE_REVOKED' });
+      }
       if (row) {
+        req._deviceId = decoded.did || null;
         req._user = {
           id: row.id,
           email: row.email,
@@ -226,6 +233,10 @@ app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password required' });
     }
+    const phone = String(req.body.phone || '').replace(/[\s-]/g, '');
+    if (!/^(\+?91)?[6-9]\d{9}$/.test(phone)) {
+      return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
+    }
     const cleanEmail = String(email).trim().toLowerCase();
     if (String(password).length < 8) {
       return res.status(400).json({ error: 'Password must be at least 8 characters' });
@@ -248,21 +259,23 @@ app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
     const active_shop_role = isFirstUser ? 'admin' : 'staff';
 
     await db.query(`
-      INSERT INTO _auth_users (id, email, password_hash, full_name, role, active_shop_role, onboarding_completed, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-    `, [id, cleanEmail, password_hash, full_name || '', role, active_shop_role, false, now, now]);
+      INSERT INTO _auth_users (id, email, password_hash, full_name, role, active_shop_role, onboarding_completed, created_at, updated_at, phone)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    `, [id, cleanEmail, password_hash, full_name || '', role, active_shop_role, false, now, now, phone]);
 
     // Mirror to User entity
     await entityService.create('User', {
       id,
       email: cleanEmail,
       full_name: full_name || '',
+      phone,
       role,
       active_shop_role,
       onboarding_completed: false
     });
 
-    const token = jwt.sign({ id, email: cleanEmail, role, active_shop_role }, JWT_SECRET, { expiresIn: '30d' });
+    const did = await registerDevice(db, id, req.body, req.headers['user-agent']);
+    const token = jwt.sign({ id, email: cleanEmail, role, active_shop_role, ...(did ? { did } : {}) }, JWT_SECRET, { expiresIn: '30d' });
     return res.json({
       success: true,
       token,
@@ -329,8 +342,10 @@ app.post('/api/auth/login', rateLimitAuth, async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
+    // Signing in with the password registers this device to the account.
+    const did = await registerDevice(db, userRow.id, req.body, req.headers['user-agent']);
     const token = jwt.sign(
-      { id: userRow.id, email: userRow.email, role: userRow.role, active_shop_role: userRow.active_shop_role },
+      { id: userRow.id, email: userRow.email, role: userRow.role, active_shop_role: userRow.active_shop_role, ...(did ? { did } : {}) },
       JWT_SECRET,
       { expiresIn: '30d' }
     );
@@ -453,6 +468,8 @@ app.post('/api/auth/switch-shop', async (req, res) => {
 // -------------------------------------------------------------
 
 const requireUser = (req, res, next) => (req._user ? next() : res.status(401).json({ error: 'Unauthorized' }));
+registerSecurityRoutes(app, { db, bcrypt, rateLimitAuth, requireUser });
+registerSyncRoutes(app, { db, requireUser });
 
 app.post('/api/upload', requireUser, upload.single('file'), (req, res) => {
   if (!req.file) {
@@ -599,6 +616,8 @@ app.put('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, idempot
     if (!existing) {
       return res.status(404).json({ error: `${entity} not found` });
     }
+    const conflict = await checkBaseVersion(svc, readBase(req), req.headers['x-device-name']);
+    if (conflict) return res.status(conflict.status).json(conflict.body);
     const updated = await svc.update(entity, id, req.body);
     return res.json(updated);
   } catch (error) {
@@ -687,6 +706,16 @@ app.post('/api/functions/:name', idempotent, async (req, res) => {
       functionHandlers.set(functionName, handler);
     }
 
+    if (req._user && isSensitive(functionName, req.body)) {
+      const denied = await checkMaster(db, bcrypt, req);
+      if (denied) return res.status(denied.status).json(denied.body);
+    }
+    const base = readBase(req);
+    if (base && req._user && req._tenantId) {
+      const conflict = await checkBaseVersion(entityService.forTenant(req._tenantId), base, req.headers['x-device-name']);
+      if (conflict) return res.status(conflict.status).json(conflict.body);
+    }
+
     // Create a fetch-like Request adapter for the function handler
     const reqAdapter = {
       _user: req._user,
@@ -701,6 +730,15 @@ app.post('/api/functions/:name', idempotent, async (req, res) => {
     if (response instanceof Response) {
       const status = response.status || 200;
       const data = await response.json();
+      // An item sold on another device first: flag it for the owner instead of failing silently.
+      if (data && data.code === 'STOCK_CONFLICT' && req._tenantId && req.headers['x-offline-sync']) {
+        await notify(entityService.forTenant(req._tenantId), {
+          type: 'sync_conflict',
+          title: 'Sync conflict: item already sold',
+          message: `A bill made offline${req.headers['x-device-name'] ? ` on ${req.headers['x-device-name']}` : ''} could not be saved: ${data.error} Review it on that device (Sync & offline changes).`,
+          reference_type: 'bill',
+        });
+      }
       return res.status(status).json(data);
     } else if (response && typeof response.json === 'function') {
       const data = await response.json();
@@ -756,6 +794,7 @@ const server = app.listen(PORT, '0.0.0.0', async () => {
   try {
     await initSchema();
     await ensureIdempotencyTable();
+    await ensureSecuritySchema(db);
     schemaReady = true;
     if (!isProduction) {
       try {

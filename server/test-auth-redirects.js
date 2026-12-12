@@ -169,7 +169,7 @@ async function runAsyncTests() {
   await fetch('http://localhost:3001/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: testEmail, password: testPass, full_name: 'Auth Test User' })
+    body: JSON.stringify({ phone: '9876543210', email: testEmail, password: testPass, full_name: 'Auth Test User' })
   });
 
   const validLoginRes = await fetch('http://localhost:3001/api/auth/login', {

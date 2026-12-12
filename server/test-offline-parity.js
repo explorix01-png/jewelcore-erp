@@ -52,8 +52,8 @@ const CASES = [
 
 async function run() {
   await startServer();
-  await api('/api/auth/register', { method: 'POST', body: { email: `p_${Date.now()}@t.com`, password: 'Password123!' } });
-  const reg = await api('/api/auth/register', { method: 'POST', body: { email: `o_${Date.now()}@t.com`, password: 'Password123!' } });
+  await api('/api/auth/register', { method: 'POST', body: { phone: '9876543210', email: `p_${Date.now()}@t.com`, password: 'Password123!' } });
+  const reg = await api('/api/auth/register', { method: 'POST', body: { phone: '9876543210', email: `o_${Date.now()}@t.com`, password: 'Password123!' } });
   const token = reg.data.token;
   const shop = (await api('/api/functions/onboardShop', { method: 'POST', token, body: { shop_name: 'Parity' } })).data.shop_id;
   for (const row of ROWS) {

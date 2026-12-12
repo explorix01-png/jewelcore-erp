@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <defs>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FCD34D" />
-      <stop offset="50%" stop-color="#F59E0B" />
-      <stop offset="100%" stop-color="#D97706" />
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="8" fill="#18181B" />
-  <polygon points="16,5 26,12 21,27 11,27 6,12" stroke="url(#gold)" stroke-width="2" fill="none" stroke-linejoin="round" />
-  <polyline points="6,12 16,16 26,12" stroke="url(#gold)" stroke-width="1.5" stroke-linejoin="round" />
-  <line x1="16" y1="16" x2="16" y2="27" stroke="url(#gold)" stroke-width="1.5" />
-  <line x1="16" y1="5" x2="16" y2="16" stroke="url(#gold)" stroke-width="1.5" stroke-dasharray="1 1" />
-  <polygon points="16,8 21,13 16,18 11,13" fill="url(#gold)" opacity="0.3" />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3c57a"/><stop offset=".55" stop-color="#c9a24f"/><stop offset="1" stop-color="#a4823a"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#1c2434"/><g transform="translate(8 8)" fill="none" stroke="url(#g)" stroke-width="2.2" stroke-linejoin="round"><path d="M24 3 45 24 24 45 3 24Z"/><path d="M17 19h14l3.5 4.5L24 34 13.5 23.5Z"/><path d="M17 19l4 4.5h6l4-4.5M13.5 23.5h21M21 23.5 24 34l3-10.5"/></g></svg>

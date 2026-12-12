@@ -4,20 +4,35 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { UploadCloud, AlertTriangle } from "lucide-react";
+import { readBackupFile, decryptBackup } from "@/lib/encryptedBackup";
+import { getCheckedMaster } from "@/components/data/BackupSection";
 
 export default function RestoreSection() {
   const [backup, setBackup] = useState(null);
   const [confirmText, setConfirmText] = useState("");
   const [restoring, setRestoring] = useState(false);
   const [result, setResult] = useState(null);
+  const [master, setMaster] = useState("");
 
   const handleFile = async (file) => {
     try {
-      const text = await file.text();
-      const data = JSON.parse(text);
-      if (!data.data || !data.tenant_id) { alert("Invalid backup file format"); return; }
+      setBackup(null); setResult(null);
+      const read = await readBackupFile(file);
+      if (!read.encrypted) { setMaster(""); setBackup(read.backup); return; }
+      // Encrypted backup: the master password opens it, and is also what the server asks for to restore.
+      let pwd = await getCheckedMaster("Enter the master password this backup was made with.");
+      if (!pwd) return;
+      let data;
+      try { data = await decryptBackup(read.file, pwd); }
+      catch (e) {
+        // The backup may come from before the master password was changed.
+        const old = window.prompt("This backup was locked with a different master password. Enter that one:");
+        if (!old) return;
+        data = await decryptBackup(read.file, old);
+      }
+      if (!data?.data) throw new Error("The backup file is empty or damaged.");
+      setMaster(pwd);
       setBackup(data);
-      setResult(null);
     } catch (e) { alert("Failed to read backup: " + e.message); }
   };
 
@@ -27,7 +42,7 @@ export default function RestoreSection() {
     setRestoring(true);
     setResult(null);
     try {
-      const res = await api.functions.invoke("manageData", { action: "restore", backup, confirmation: confirmText });
+      const res = await api.functions.invoke("manageData", { action: "restore", backup, confirmation: confirmText }, master ? { master } : {});
       if (!res.data?.success) { alert(res.data?.error || "Restore failed"); return; }
       setResult(res.data.results);
       setConfirmText("");
@@ -39,7 +54,7 @@ export default function RestoreSection() {
     <div className="rounded-xl border border-amber-200 bg-amber-50/30 p-5 max-w-2xl">
       <h3 className="font-semibold mb-3 flex items-center gap-2 text-amber-700"><UploadCloud className="w-4 h-4" /> Restore Backup</h3>
       <div className="space-y-4">
-        <input type="file" accept=".json" onChange={(e) => e.target.files[0] && handleFile(e.target.files[0])} className="text-sm w-full" />
+        <input type="file" accept=".jxbackup,.json" onChange={(e) => e.target.files[0] && handleFile(e.target.files[0])} className="text-sm w-full" />
         {backup && (
           <>
             <div className="rounded-lg border bg-card p-4">
@@ -53,7 +68,7 @@ export default function RestoreSection() {
               <div className="mt-3">
                 <p className="text-xs font-medium text-muted-foreground mb-1">Record Counts:</p>
                 <div className="flex flex-wrap gap-2">
-                  {Object.entries(backup.counts).filter(([, c]) => c > 0).map(([k, c]) => (
+                  {Object.entries(backup.counts || {}).filter(([, c]) => c > 0).map(([k, c]) => (
                     <span key={k} className="text-xs px-2 py-1 rounded bg-muted">{k}: {c}</span>
                   ))}
                 </div>

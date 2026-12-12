@@ -2,13 +2,13 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { WifiOff, RotateCcw, CloudUpload, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import { useSyncQueue } from "@/hooks/useSyncQueue";
+import { useSyncQueue, syncAgo } from "@/hooks/useSyncQueue";
 import { QUEUE_EVENT } from "@/offline/queue";
 
 /** Top-of-page status: offline work, changes waiting to sync, and changes the server refused. */
 export function OfflineStatusBanner() {
   const { isFullyConnected, isOnline, checking, checkConnection } = useOnlineStatus();
-  const { pending, failed } = useSyncQueue();
+  const { pending, failed, conflicts } = useSyncQueue();
   const [notice, setNotice] = useState(null);
 
   // Brief confirmation each time something is saved on the device instead of the server.
@@ -23,6 +23,19 @@ export function OfflineStatusBanner() {
     window.addEventListener(QUEUE_EVENT, onQueued);
     return () => { window.removeEventListener(QUEUE_EVENT, onQueued); clearTimeout(timer); };
   }, []);
+
+  if (conflicts > 0) {
+    return (
+      <div role="alert" className="bg-amber-50 text-amber-900 border-b border-amber-200 px-4 py-2 text-xs font-medium">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-amber-600" />
+            {conflicts} change{conflicts === 1 ? "" : "s"} clash{conflicts === 1 ? "es" : ""} with another device. Nothing was overwritten: choose which version to keep.
+          </span>
+          <Link to="/sync" className="px-3 py-1 rounded bg-amber-600 text-white hover:bg-amber-700 font-semibold">Review</Link>
+        </div>
+      </div>
+    );
+  }
 
   if (failed > 0) {
     return (
@@ -83,13 +96,14 @@ export function OfflineStatusBanner() {
 
 export function ConnectionIndicator() {
   const { isFullyConnected, checking, checkConnection } = useOnlineStatus();
-  const { pending, failed } = useSyncQueue();
-  const waiting = pending + failed;
+  const { pending, failed, conflicts, lastSync } = useSyncQueue();
+  const waiting = pending + failed + conflicts;
 
   return (
     <button
       onClick={checkConnection}
-      title={isFullyConnected ? "Online" : "Offline — changes are saved on this device. Click to check again."}
+      title={`${isFullyConnected ? "Online" : "Offline: changes are saved on this device."} Last synced ${syncAgo(lastSync)}. ${waiting} change${waiting === 1 ? "" : "s"} waiting. Click to check again.`}
+      data-testid="sync-status"
       className="hidden md:inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors hover:bg-muted/50"
     >
       <span className="relative flex h-2 w-2">
@@ -104,7 +118,7 @@ export function ConnectionIndicator() {
       </span>
       <span className={`font-mono text-[10px] ${isFullyConnected ? "text-emerald-700" : "text-amber-700 font-bold"}`}>
         {checking ? "Checking…" : isFullyConnected ? "Online" : "Offline"}
-        {waiting > 0 && ` · ${waiting} to sync`}
+        {waiting > 0 ? ` · ${waiting} waiting` : ` · synced ${syncAgo(lastSync)}`}
       </span>
     </button>
   );

@@ -20,12 +20,17 @@ Self-hosted, no third-party backend platform. Production runs on MilesWeb (Node.
 - Roles never come from the request body. The first account on a fresh database is the platform owner.
 - Bills are created only through `finalizeBill` (idempotent by `operation_id`), never by direct entity writes.
 - Do not change the purchase module (`finalizePurchase`, `src/components/purchase/*`) without the owner's go-ahead.
+- Sensitive actions (list in `server/security/accountSecurity.js`, `SENSITIVE`) need the acting user's master password (header `x-master-password`, 428 otherwise); the client prompts via `src/lib/masterPrompt.js`.
+- Device data is encrypted (AES-GCM, `src/offline/cipher.js`); the key is unlocked by the PIN or login password (`src/lib/deviceVault.js`). Never store shop data in IndexedDB unencrypted.
+- Offline updates carry the version they were based on (`x-base-*` headers); the server refuses stale ones with 409 `CONFLICT` and notifies the owner. Never overwrite silently.
 
 ## Checks
 
 ```bash
 npm run build
 npm run test:security
+npm run test:account
+npm run test:offline-e2e   # after npm run build
 npm run test:multitenancy
 npm run test:backend
 ```

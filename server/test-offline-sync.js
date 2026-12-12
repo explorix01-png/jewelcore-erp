@@ -33,7 +33,7 @@ async function api(path, { method = 'GET', body, token, tenantId, key } = {}) {
 }
 
 async function shopOwner(label) {
-  const reg = await api('/api/auth/register', { method: 'POST', body: { email: `${label}_${Date.now()}@test.com`, password: 'Password123!' } });
+  const reg = await api('/api/auth/register', { method: 'POST', body: { phone: '9876543210', email: `${label}_${Date.now()}@test.com`, password: 'Password123!' } });
   const token = reg.data.token;
   const shop = (await api('/api/functions/onboardShop', { method: 'POST', token, body: { shop_name: `Shop ${label}`, state: 'Maharashtra' } })).data.shop_id;
   return { token, shop };

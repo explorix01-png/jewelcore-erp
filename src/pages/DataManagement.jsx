@@ -52,7 +52,7 @@ export default function DataManagement() {
           <div>
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Database Engine</p>
             <p className="font-semibold text-sm text-slate-900 mt-0.5">PostgreSQL Multi-Tenant</p>
-            <p className="text-[11px] text-emerald-600 font-medium">Encrypted & Operational</p>
+            <p className="text-[11px] text-emerald-600 font-medium">HTTPS-encrypted connection</p>
           </div>
         </div>
 
@@ -73,8 +73,8 @@ export default function DataManagement() {
           </div>
           <div>
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Disaster Recovery</p>
-            <p className="font-semibold text-sm text-slate-900 mt-0.5">JSON Snapshot Archival</p>
-            <p className="text-[11px] text-muted-foreground">Export / Restore Enabled</p>
+            <p className="font-semibold text-sm text-slate-900 mt-0.5">Encrypted USB backup</p>
+            <p className="text-[11px] text-muted-foreground">AES-256 · master password</p>
           </div>
         </div>
       </div>

@@ -6,6 +6,7 @@ import {
   ArrowRight, ArrowDown, AlertCircle, BookOpen, CheckCircle2, TrendingUp,
   User, FileText, History, Cog, Plus, Sun, Moon, Clock, Coins,
   Scale, Gem, Users, Shield, HardDrive, IndianRupee,
+  Smartphone, Wifi, WifiOff, CloudUpload, CloudDownload, KeyRound, Lock, Printer, Laptop, GitMerge, Mic, UserPlus,
 } from "lucide-react";
 
 export default function WorkflowGuide() {
@@ -334,6 +335,65 @@ export default function WorkflowGuide() {
                 <p className="border-t border-indigo-200 pt-1 text-foreground">= {t("workflow.dueAmount")}</p>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Devices, offline work and security */}
+        <div className="rounded-xl border bg-card p-5 shadow-sm" data-testid="guide-devices">
+          <h3 className="font-display font-semibold mb-1">Devices, offline work &amp; security</h3>
+          <p className="text-xs text-muted-foreground mb-4">One business account for the shop. Every laptop or phone keeps its own encrypted copy of the shop data and keeps working without internet.</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FlowCard icon={UserPlus} color="bg-amber-50 text-amber-700" title="1. Register once (owner)"
+              steps={[
+                { icon: UserPlus, label: "Register with your email ID and mobile number" },
+                { icon: KeyRound, label: "Choose a 4–6 digit PIN for this device" },
+                { icon: Shield, label: "Set the master password (different from the login password)" },
+                { icon: Printer, label: "Print the recovery key and keep it safe" },
+                { icon: Settings, label: "Enter the shop details" },
+              ]}
+              note="Registering and the first sign-in on each device need internet." />
+            <FlowCard icon={Laptop} color="bg-blue-50 text-blue-700" title="2. Add another laptop or phone"
+              steps={[
+                { icon: Wifi, label: "Open JewelX and sign in with the same account (needs internet)" },
+                { icon: CloudDownload, label: "The shop data downloads and is encrypted on the device" },
+                { icon: KeyRound, label: "Choose a PIN for this device" },
+                { icon: Smartphone, label: "Install it: Install icon in Chrome / Edge address bar" },
+              ]}
+              note="My account & security lists every device. Remove a lost one there (needs the master password); its data is erased the next time it connects." />
+            <FlowCard icon={WifiOff} color="bg-emerald-50 text-emerald-700" title="3. Daily work, with or without internet"
+              steps={[
+                { icon: KeyRound, label: "Open the app and enter the PIN (works offline)" },
+                { icon: Receipt, label: "Bill, stock, orders, customers, payments: saved on the device first" },
+                { icon: CloudUpload, label: "When the internet is back, changes upload automatically" },
+                { icon: CloudDownload, label: "Other devices download them within a minute" },
+              ]}
+              note="The top bar shows when this device last synced and how many changes are waiting. Bills made offline print as PROVISIONAL and get their GST invoice number when they sync, so two devices never use the same number." />
+            <FlowCard icon={GitMerge} color="bg-rose-50 text-rose-700" title="4. When two devices clash"
+              steps={[
+                { icon: GitMerge, label: "Two devices changed the same record, or sold the same item" },
+                { icon: AlertCircle, label: "Nothing is overwritten: the owner gets a notification" },
+                { icon: CheckCircle2, label: "Sync & offline changes: Keep mine or Keep other device's" },
+              ]}
+              note="A sale of an item already sold on another device is never saved twice. Retrying a sync never creates duplicates." />
+            <FlowCard icon={Lock} color="bg-slate-100 text-slate-700" title="5. Security"
+              steps={[
+                { icon: Lock, label: "The screen locks itself after a few minutes without use (My account & security)" },
+                { icon: Shield, label: "Cancel/delete bills, staff passwords, remove devices, import, restore and clearing data ask for the master password" },
+                { icon: KeyRound, label: "Forgot the login password: use the master password or the printed recovery key" },
+                { icon: Users, label: "Staff forgot theirs: the owner resets it in Admin Control" },
+              ]}
+              note="5 wrong PINs: the login password is needed. 10 wrong attempts: the device's copy is erased (the data stays safe on the server)." />
+            <FlowCard icon={HardDrive} color="bg-amber-50 text-amber-700" title="6. Backup to USB / external drive"
+              steps={[
+                { icon: HardDrive, label: "Plug in the drive, open Data Management → Backup" },
+                { icon: Shield, label: "Click Back up to USB drive and enter the master password" },
+                { icon: CheckCircle2, label: "Choose the drive in the save window: an encrypted .jxbackup file is saved" },
+              ]}
+              note="Do it weekly. Restore asks for the same master password." />
+          </div>
+          <div className="mt-4 rounded-lg bg-muted/40 p-3 flex items-start gap-2">
+            <Mic className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+            <p className="text-xs text-muted-foreground">Voice assistant: tap the mic, speak in English, Hindi or Marathi, and tap again for the next command. It needs internet for the speech recognition.</p>
           </div>
         </div>
 

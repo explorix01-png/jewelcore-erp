@@ -3,7 +3,7 @@
 // Writes: sent directly when online; on no connection, applied on the device and queued (see sync.js).
 import { tenantFor, saveRecords, getRecord, queryRecords, pendingRecords, kvGet, kvSet } from "./store.js";
 import { enqueue, listQueue } from "./queue.js";
-import { classifyFunction, functionLabel, entityLabel } from "./policy.js";
+import { classifyFunction, functionLabel, entityLabel, updateTarget } from "./policy.js";
 import { applyEntityWrite, applyFunctionWrite } from "./optimistic.js";
 import { runQuery } from "./localQuery.js";
 
@@ -32,6 +32,18 @@ const shop = () => transport.getActiveShopId();
 const newKey = () => crypto.randomUUID();
 // Cached responses are kept per user (token) and shop so a shared device never shows one user's cache to another.
 const scope = () => `${(transport.getToken() || "").slice(-24)}|${shop() || "_none"}`;
+
+/**
+ * The version a queued update starts from. Only the first waiting change to a record carries it: later ones queue
+ * behind it (and wait if it turns into a conflict), so they are not mistaken for conflicts themselves.
+ */
+async function baseVersion(tenant, entity, id) {
+  if (!entity || !id) return null;
+  const q = await listQueue().catch(() => []);
+  if (q.some((i) => i.tenant === tenant && ((i.base && i.base.id === id) || i.url.includes(id) || (i.creates || []).includes(id)))) return null;
+  const current = await getRecord(tenant, entity, id).catch(() => null);
+  return current && current.updated_date ? { entity, id, updated: current.updated_date } : null;
+}
 
 async function hasPendingFor(tenant) {
   const q = await listQueue();
@@ -123,15 +135,17 @@ export async function entityWrite(entity, method, id, body, networkCall) {
   if (!(await mustQueue(tenant))) {
     try {
       const data = await networkCall(stamped, key);
-      if (data && data.id && method !== "DELETE") await saveRecords(tenant, entity, [data]).catch(() => {});
+      if (data && data.id && method !== "DELETE") await saveRecords(tenant, entity, [data], { confirm: true }).catch(() => {});
       return data;
     } catch (err) {
       if (!isNetworkError(err)) throw err;
       // It may have reached the server: the queued copy reuses the same key, so a repeat is ignored.
     }
   }
+  const base = method === "PUT" ? await baseVersion(tenant, entity, id) : null;
   const local = await applyEntityWrite(tenant, entity, method, id, stamped);
   await queueWrite({
+    base,
     key, tenant, method, url: `/api/entities/${entity}${id ? `/${id}` : ""}`,
     body: method === "DELETE" ? undefined : local.body, label: entityLabel(entity, method),
     kind: "entity", records: local.records, creates: method === "POST" ? [local.body.id] : [],
@@ -164,8 +178,11 @@ export async function functionCall(name, payload, networkCall) {
       if (!isNetworkError(err)) throw err;
     }
   }
+  const target = updateTarget(name, payload);
+  const base = target ? await baseVersion(tenant, target.entity, target.id) : null;
   const local = await applyFunctionWrite(tenant, name, payload || {});
   await queueWrite({
+    base,
     key, tenant, method: "POST", url: `/api/functions/${name}`, body: local.payload, label: what,
     kind: "function", fn: name, records: local.records, creates: local.creates || [], provisional: local.provisional || null,
   });

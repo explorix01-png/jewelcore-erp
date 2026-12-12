@@ -364,7 +364,7 @@ async function runE2E() {
   await fetch(`${BASE_URL}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+    body: JSON.stringify({ phone: '9876543210',
       email: staffEmail,
       password: 'StaffPassword123!',
       full_name: 'Test Staff',

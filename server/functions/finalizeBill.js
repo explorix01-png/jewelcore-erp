@@ -85,7 +85,7 @@ export default async function(req) {
         const itemName = str(it.item_name || it.description || 'item');
         if (!inv) return Response.json({ error: `Inventory not found for ${itemName}` }, { status: 400 });
         if (num(it.quantity) <= 0) return Response.json({ error: `Invalid quantity for ${itemName}` }, { status: 400 });
-        if (Number(inv.quantity) < num(it.quantity)) return Response.json({ error: `Insufficient stock for ${itemName} (available: ${inv.quantity})` }, { status: 400 });
+        if (Number(inv.quantity) < num(it.quantity)) return Response.json({ error: `Insufficient stock for ${itemName} (available: ${inv.quantity}).`, code: 'STOCK_CONFLICT' }, { status: 409 });
       }
     } else {
       // manual + customer_purchase: items need name, quantity, net weight

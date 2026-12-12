@@ -91,6 +91,19 @@ export default function VoiceAssistant() {
                 {v.isMuted && <span className="text-[10px] text-amber-700 bg-amber-100/70 px-1.5 py-0.5 rounded">Muted</span>}
               </div>
 
+              {/* Tap to speak: works every time, without closing the panel */}
+              {v.supported && (
+                <button
+                  type="button"
+                  data-testid="voice-tap"
+                  onClick={() => (v.status === "listening" ? v.stopListening() : v.startListening())}
+                  className={cn("w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold text-white transition-colors",
+                    v.status === "listening" ? "bg-red-500 hover:bg-red-600" : "bg-amber-600 hover:bg-amber-700")}
+                >
+                  <Mic className="w-4 h-4" /> {v.status === "listening" ? t("voice.listening") : t("voice.idle")}
+                </button>
+              )}
+
               {/* Live Speech / Transcript */}
               {(v.transcript || v.interimTranscript) && (
                 <div className="rounded-xl bg-muted/70 border px-3 py-2.5 shadow-2xs">
@@ -183,7 +196,11 @@ export default function VoiceAssistant() {
 
       {/* Floating button */}
       <button
-        onClick={() => { if (!v.open) { v.setOpen(true); if (v.supported) v.startListening(); } else v.setOpen(false); }}
+        onClick={() => {
+          if (!v.open) { v.setOpen(true); if (v.supported) v.startListening(); return; }
+          if (!v.supported) return;
+          if (v.status === "listening") v.stopListening(); else v.startListening();
+        }}
         className={cn("fixed bottom-4 right-4 sm:right-6 z-50 h-14 w-14 rounded-full shadow-lg flex items-center justify-center transition-all",
           v.status === "listening" ? "bg-red-500 hover:bg-red-600" : "bg-amber-600 hover:bg-amber-700")}
         title={t("voice.idle")}

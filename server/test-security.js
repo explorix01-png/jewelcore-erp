@@ -21,8 +21,12 @@ async function startServer() {
   throw new Error('server did not start');
 }
 
+// Sensitive actions need the acting user's master password: every test user gets one, and every request carries it.
+const MASTER = 'Master#Test2026';
+const setMaster = (token, password = 'Password123!') => api('/api/auth/security/master', { method: 'POST', token, body: { password, new_master: MASTER } });
+
 async function api(path, { method = 'GET', body, token, tenantId, headers = {} } = {}) {
-  const h = { 'Content-Type': 'application/json', ...headers };
+  const h = { 'Content-Type': 'application/json', ...(token ? { 'x-master-password': encodeURIComponent(MASTER) } : {}), ...headers };
   if (token) h.Authorization = `Bearer ${token}`;
   if (tenantId) { h['x-tenant-id'] = tenantId; h['x-shop-id'] = tenantId; }
   const res = await fetch(`${BASE_URL}${path}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
@@ -31,7 +35,11 @@ async function api(path, { method = 'GET', body, token, tenantId, headers = {} }
   return { status: res.status, data };
 }
 
-const register = (email, extra = {}) => api('/api/auth/register', { method: 'POST', body: { email, password: 'Password123!', full_name: email, ...extra } });
+const register = async (email, extra = {}) => {
+  const r = await api('/api/auth/register', { method: 'POST', body: { phone: '9876543210', email, password: 'Password123!', full_name: email, ...extra } });
+  if (r.data?.token) await setMaster(r.data.token);
+  return r;
+};
 const login = (email, password) => api('/api/auth/login', { method: 'POST', body: { email, password } });
 
 async function run() {

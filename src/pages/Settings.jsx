@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Save, Lock, Upload, Image as ImageIcon } from "lucide-react";
-import WhatsAppSettings from "@/components/settings/WhatsAppSettings";
 import BarcodeSettings from "@/components/settings/BarcodeSettings";
 import HuidSettings from "@/components/settings/HuidSettings";
 
@@ -178,7 +177,6 @@ export default function Settings() {
         <HuidSettings settings={s} onChange={set} canEdit={canEdit} />
       </div>
 
-      <WhatsAppSettings />
     </div>
   );
 }

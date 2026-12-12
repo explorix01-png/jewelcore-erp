@@ -1,4 +1,6 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect } from "react";
+import DeviceGate from "@/components/DeviceGate";
+import { REMOTE_CHANGES_EVENT } from "@/offline/sync";
 import { Toaster } from "@/components/ui/toaster"
 import UpdatePrompt from "@/components/UpdatePrompt";
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -123,8 +125,15 @@ const AuthenticatedApp = () => {
 
 
 function App() {
+  // Changes downloaded from other devices: refresh whatever is on screen.
+  useEffect(() => {
+    const refresh = () => queryClientInstance.invalidateQueries();
+    window.addEventListener(REMOTE_CHANGES_EVENT, refresh);
+    return () => window.removeEventListener(REMOTE_CHANGES_EVENT, refresh);
+  }, []);
 
   return (
+    <DeviceGate>
     <AuthProvider>
       <QueryClientProvider client={queryClientInstance}>
         <I18nProvider>
@@ -137,6 +146,7 @@ function App() {
         </I18nProvider>
       </QueryClientProvider>
     </AuthProvider>
+    </DeviceGate>
   )
 }
 
