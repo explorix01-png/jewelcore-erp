@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import AuthLayout, { AuthInput, AuthSubmit, AuthError } from "@/components/AuthLayout";
 import { api } from "@/api/client";
 import {
-  readVault, tokenUserId, resumeSession, unlockWithPin, unlockWithPassword, setPin, wipeDevice,
+  readVault, tokenUserId, resumeSession, unlockWithPin, unlockWithPassword, setPin, wipeDevice, retireLegacySession,
   PIN_ATTEMPTS_BEFORE_PASSWORD,
 } from "@/lib/deviceVault";
 import { lockNow, markUnlocked, onLockChange, startInactivityWatch, isLocked } from "@/lib/deviceLock";
@@ -272,8 +272,10 @@ export default function DeviceGate({ children }) {
       const v = await readVault();
       if (!token) { setState("public"); return; }
       if (!v || v.userId !== tokenUserId(token)) {
-        // Signed in before device encryption existed (or the vault is gone): sign in again on this device.
-        await wipeDevice();
+        // Signed in before device encryption existed: sign in once more; the data on the device (and any
+        // unsynced change) is kept and encrypted. A vault of another user: this device starts clean.
+        if (!v) retireLegacySession(token);
+        else await wipeDevice();
         setState("public");
         if (!/^\/(login|register|forgot-password)/.test(window.location.pathname)) window.location.replace("/login?secure=1");
         return;

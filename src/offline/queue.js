@@ -43,6 +43,13 @@ export async function enqueue(item) {
   return { ...entry, seq };
 }
 
+/** Encrypts changes queued by the version before device encryption (kept so they still sync). */
+export async function sealLegacyQueue() {
+  const rows = (await getAll("queue")).filter((r) => !r.box);
+  for (const r of rows) await put("queue", await toStored(r));
+  return rows.length;
+}
+
 export async function listQueue() {
   const rows = await getAll("queue");
   const items = await Promise.all(rows.map(fromStored));

@@ -8,6 +8,7 @@
 //    window it is also kept in sessionStorage so a reload does not ask again, and removed whenever the app locks.
 import { kvGetPlain, kvSetPlain, sealLegacyRows, clearRecordCache } from "@/offline/store";
 import { wipe } from "@/offline/idb";
+import { sealLegacyQueue } from "@/offline/queue";
 import {
   newDataKey, wrapWithSecret, unwrapWithSecret, setDataKey, getDataKey, exportRaw, importRaw, toB64, fromB64,
 } from "@/offline/cipher";
@@ -57,6 +58,7 @@ async function activate(key) {
   clearRecordCache();
   sessionStorage.setItem(SESSION_KEY, toB64(await exportRaw(key)));
   await sealLegacyRows().catch(() => {});
+  await sealLegacyQueue().catch(() => {});
 }
 
 /** Removes the key from this window's session (the app is locked or signed out). Memory copy is dropped only on sign-out. */
@@ -79,6 +81,13 @@ export async function resumeSession(vault) {
  * After a successful password sign-in. Returns 'ready' (key unlocked), or 'needs-pin' when this device holds
  * changes protected by an older password: the PIN then unlocks them.
  */
+const LEGACY_USER = "jx_legacy_user";
+/** Signed in before device encryption existed: remember who, drop the session, keep the data for that user. */
+export function retireLegacySession(token) {
+  localStorage.setItem(LEGACY_USER, tokenUserId(token) || "unknown");
+  localStorage.removeItem("token");
+}
+
 export async function openVaultAfterLogin(user, password) {
   const v = await readVault();
   if (v && v.userId === user.id) {
@@ -90,7 +99,11 @@ export async function openVaultAfterLogin(user, password) {
     }
     if (v.pin) return "needs-pin"; // password changed elsewhere: the PIN still opens this device's data
   }
-  if (v) await wipe(); // another user's (or unreadable) data on this device: start clean
+  // Another user's (or unreadable) data on this device: start clean. A device that was signed in before
+  // encryption existed keeps its copy (and unsynced changes) only for the same user.
+  const legacyUser = localStorage.getItem(LEGACY_USER);
+  if (v || (legacyUser && legacyUser !== user.id)) await wipe();
+  localStorage.removeItem(LEGACY_USER);
   const key = await newDataKey();
   await writeVault({
     v: 1, userId: user.id, email: user.email, name: user.full_name || "",
