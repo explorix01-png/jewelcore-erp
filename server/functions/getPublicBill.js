@@ -6,7 +6,7 @@ import { str } from '../shared/utils.js';
 // Only finalized bills are accessible. Only customer-safe fields are returned:
 // NO supplier info, purchase cost, internal IDs, profit/margin, employee data, or admin controls.
 export default async function(req) {
-  const appClient = createClientFromRequest(req);
+  const appClient = createClientFromRequest(req, { allowGlobal: true }); // looked up by the bill's own public token
   try {
     const body = await req.json().catch(() => ({}));
     const token = str(body.token);
@@ -25,7 +25,7 @@ export default async function(req) {
     const billItemsPromise = appClient.asServiceRole.entities.BillItem.filter({ bill_id: bill.id }, '-created_date', 200);
     const shopPromise = bill.tenant_id
       ? appClient.asServiceRole.entities.ShopSettings.get(bill.tenant_id).catch(() => null)
-      : appClient.asServiceRole.entities.ShopSettings.list('-created_date', 1).then(r => r[0] || {}).catch(() => ({}));
+      : Promise.resolve({});
 
     const [items, shopRecord] = await Promise.all([billItemsPromise, shopPromise]);
     const settings = shopRecord || {};

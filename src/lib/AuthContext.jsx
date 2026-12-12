@@ -51,9 +51,8 @@ export const AuthProvider = ({ children }) => {
       if (sessionData?.authenticated) {
         setSession(sessionData);
         setUser({ ...currentUser, ...sessionData.user });
-        if (sessionData.shop?.id) {
-          api.shops.setActiveShopId(sessionData.shop.id);
-        }
+        // The device always works on the account's own shop (or none yet).
+        api.shops.setActiveShopId(sessionData.shop?.id || null);
       } else {
         setUser(currentUser);
       }
@@ -82,21 +81,6 @@ export const AuthProvider = ({ children }) => {
           message: 'Authentication required'
         });
       }
-    }
-  };
-
-  const switchShop = async (shopId) => {
-    try {
-      setIsLoadingAuth(true);
-      await api.shops.switchShop(shopId);
-      api.shops.setActiveShopId(shopId);
-      await checkUserAuth();
-      // Reload active route data
-      window.location.reload();
-    } catch (err) {
-      console.error('Failed to switch shop:', err);
-      setIsLoadingAuth(false);
-      throw err;
     }
   };
 
@@ -138,9 +122,8 @@ export const AuthProvider = ({ children }) => {
       appPublicSettings,
       authChecked,
       session,
+      // One account = one shop: the shop comes from the signed-in account only. There is no shop list or switching.
       activeShop: session?.shop || null,
-      shops: session?.shops || [],
-      switchShop,
       logout,
       navigateToLogin,
       checkUserAuth,

@@ -6,7 +6,6 @@ import { useI18n } from "@/lib/i18n";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import NotificationBell from "@/components/NotificationBell";
 import VoiceAssistant from "@/components/voice/VoiceAssistant";
-import ShopSwitcher from "@/components/ShopSwitcher";
 import PWAInstallButton from "@/components/PWAInstallButton";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import BrandMark from "@/components/BrandMark";
@@ -192,7 +191,6 @@ export default function Layout() {
               </button>
             )}
             <ConnectionIndicator />
-            <ShopSwitcher />
             <PWAInstallButton />
             <NotificationBell />
             <LanguageSwitcher />

@@ -87,6 +87,11 @@ const request = async (url, options = {}) => {
         await askMasterPassword({ code: errorData.code, message: errorData.error });
       }
     }
+    // The device remembered a shop that is not this account's (e.g. left by an earlier sign-in): forget it, ask again.
+    if (res.status === 403 && errorData.code === 'SHOP_FORBIDDEN' && !options._shopRetry) {
+      setActiveShopId(null);
+      return request(url, { ...options, _shopRetry: true });
+    }
     // This device was removed from the account: sign out and delete its local copy.
     if (res.status === 401 && errorData.code === 'DEVICE_REVOKED') {
       await wipeDevice().catch(() => {});
@@ -213,17 +218,6 @@ export const client = {
   shops: {
     getActiveShopId,
     setActiveShopId,
-    listMyShops: async () => request('/api/auth/my-shops'),
-    switchShop: async (shopId) => {
-      const res = await request('/api/auth/switch-shop', {
-        method: 'POST',
-        body: JSON.stringify({ shop_id: shopId })
-      });
-      if (res.success) {
-        setActiveShopId(shopId);
-      }
-      return res;
-    }
   },
 
   entities: new Proxy({}, {

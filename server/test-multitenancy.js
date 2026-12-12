@@ -119,22 +119,12 @@ async function runTests() {
   const tenantAId = onboardA.data.shop_id;
   console.log(`✓ Tenant A Onboarded: "${onboardA.data.shop_name}" (ID: ${tenantAId})`);
 
-  // Add Staff A to Shop A
-  await api('/api/entities/ShopMembership', {
-    method: 'POST',
-    token: tokenAdminA,
-    body: {
-      user_id: userStaffA.id,
-      user_email: staffAEmail,
-      user_name: 'Staff Tenant A',
-      tenant_id: tenantAId,
-      shop_id: tenantAId,
-      shop_name: 'Shree Ganesh Jewellers (Tenant A)',
-      role: 'staff',
-      is_active: true,
-      status: 'active'
-    }
+  // Add Staff A to Shop A (Admin Control → invite; the account already exists)
+  const addStaffA = await api('/api/functions/manageMembers', {
+    method: 'POST', token: tokenAdminA, tenantId: tenantAId,
+    body: { action: 'invite', email: staffAEmail, role: 'staff', name: 'Staff Tenant A' }
   });
+  if (!addStaffA.ok) throw new Error(`Adding Staff A failed: ${JSON.stringify(addStaffA.data)}`);
 
   // Onboard Shop B
   const onboardB = await api('/api/functions/onboardShop', {
@@ -152,22 +142,12 @@ async function runTests() {
   const tenantBId = onboardB.data.shop_id;
   console.log(`✓ Tenant B Onboarded: "${onboardB.data.shop_name}" (ID: ${tenantBId})`);
 
-  // Add Staff B to Shop B
-  await api('/api/entities/ShopMembership', {
-    method: 'POST',
-    token: tokenAdminB,
-    body: {
-      user_id: userStaffB.id,
-      user_email: staffBEmail,
-      user_name: 'Staff Tenant B',
-      tenant_id: tenantBId,
-      shop_id: tenantBId,
-      shop_name: 'Kalyan Jewellers (Tenant B)',
-      role: 'staff',
-      is_active: true,
-      status: 'active'
-    }
+  // Add Staff B to Shop B (Admin Control → invite; the account already exists)
+  const addStaffB = await api('/api/functions/manageMembers', {
+    method: 'POST', token: tokenAdminB, tenantId: tenantBId,
+    body: { action: 'invite', email: staffBEmail, role: 'staff', name: 'Staff Tenant B' }
   });
+  if (!addStaffB.ok) throw new Error(`Adding Staff B failed: ${JSON.stringify(addStaffB.data)}`);
 
   // 3. Seed Business Records in Tenant A
   console.log('\n[STEP 3] Seeding Business Data for Tenant A...');
@@ -401,12 +381,11 @@ async function runTests() {
     token: tokenStaffA,
     tenantId: tenantBId // Spoofed header!
   });
-  // Server must override forged header with Staff A's verified active membership (Tenant A)
-  const hasCustB = forgedReq.data.some(c => c.id === customerBId);
-  if (hasCustB) {
-    throw new Error('SECURITY VIOLATION: Forged header allowed Staff A to query Tenant B customer!');
+  // One account = one shop: a shop id that is not the account's own is refused outright.
+  if (forgedReq.status !== 403 || forgedReq.data.code !== 'SHOP_FORBIDDEN' || JSON.stringify(forgedReq.data).includes(customerBId)) {
+    throw new Error(`SECURITY VIOLATION: Forged header was not refused (status ${forgedReq.status})`);
   }
-  console.log('✓ PASS: Forged tenant header was safely rejected/sanitized to verified membership.');
+  console.log('✓ PASS: Forged tenant header was refused (403 SHOP_FORBIDDEN).');
 
   console.log('\n[CHECK 10] Verifying User Management Isolation in manageMembers...');
   const membersListA = await api('/api/functions/manageMembers', {
@@ -421,45 +400,23 @@ async function runTests() {
   }
   console.log('✓ PASS: Member directory only exposes users belonging to the active tenant.');
 
-  console.log('\n[CHECK 11] Verifying Authorized Multi-Shop Switching for Dual-Member User...');
-  // Invite Staff A to also be Cashier in Tenant B
-  await api('/api/entities/ShopMembership', {
+  console.log('\n[CHECK 11] One email = one shop: Staff A cannot be added to Tenant B...');
+  const directMembership = await api('/api/entities/ShopMembership', {
     method: 'POST',
     token: tokenAdminB,
-    body: {
-      user_id: userStaffA.id,
-      user_email: staffAEmail,
-      user_name: 'Staff Tenant A (Dual)',
-      tenant_id: tenantBId,
-      shop_id: tenantBId,
-      shop_name: 'Kalyan Jewellers (Tenant B)',
-      role: 'cashier',
-      is_active: true,
-      status: 'active'
-    }
+    body: { user_id: userStaffA.id, user_email: staffAEmail, tenant_id: tenantBId, shop_id: tenantBId, role: 'cashier', is_active: true, status: 'active' }
   });
-
-  // Now Staff A switches to Tenant B
-  const validSwitch = await api('/api/auth/switch-shop', {
-    method: 'POST',
-    token: tokenStaffA,
-    body: { shop_id: tenantBId }
+  if (directMembership.ok) throw new Error('SECURITY VIOLATION: Admin B created a membership directly through the entity API!');
+  const inviteOther = await api('/api/functions/manageMembers', {
+    method: 'POST', token: tokenAdminB, tenantId: tenantBId,
+    body: { action: 'invite', email: staffAEmail, role: 'cashier', password: 'Starting#2026' }
   });
-  if (!validSwitch.ok || validSwitch.data.role !== 'cashier') {
-    throw new Error(`Valid switch failed: ${JSON.stringify(validSwitch.data)}`);
-  }
-  console.log(`✓ PASS: Staff A successfully switched to Tenant B with assigned role: "${validSwitch.data.role}".`);
-
-  // Now querying with Staff A's new active context
-  const dualCustList = await api('/api/entities/Customer', {
-    token: tokenStaffA,
-    tenantId: tenantBId
-  });
-  const foundCustBInDual = dualCustList.data.some(c => c.id === customerBId);
-  if (!foundCustBInDual) {
-    throw new Error('Dual member could not see Tenant B customer after switching!');
-  }
-  console.log('✓ PASS: Authorized switch cleanly swapped context to Tenant B customer database.');
+  if (inviteOther.status !== 409) throw new Error(`SECURITY VIOLATION: Admin B invited Staff A of another shop (status ${inviteOther.status})`);
+  const switchAfter = await api('/api/auth/switch-shop', { method: 'POST', token: tokenStaffA, body: { shop_id: tenantBId } });
+  if (switchAfter.ok) throw new Error('SECURITY VIOLATION: Staff A switched into Tenant B!');
+  const staffACust = await api('/api/entities/Customer', { token: tokenStaffA });
+  if (!staffACust.ok || staffACust.data.some(c => c.id === customerBId)) throw new Error('Staff A sees Tenant B data!');
+  console.log('✓ PASS: Staff A stays in Tenant A only (direct membership refused, invite refused, switch refused).');
 
   // [CHECK 12] Cross-Tenant Direct Bill Update Attempt (Direct IDOR Attack)
   console.log('\n[CHECK 12] Cross-Tenant Bill Update Attempt: Tenant A attempts to modify Tenant B Bill...');

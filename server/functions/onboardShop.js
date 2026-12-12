@@ -4,14 +4,20 @@ import { str } from '../shared/utils.js';
 import { db } from '../db/database.js';
 import { entityService } from '../db/entityService.js';
 import crypto from 'node:crypto';
+import { accountShop } from '../security/shopAccess.js';
 
-// Onboard Shop — creates a new isolated jewellery business (tenant).
+// Onboard Shop — creates the account's jewellery business (tenant). One account = one shop: an account
+// that already belongs to a shop cannot create another.
 // Creates ShopSettings, admin ShopMembership, and default master configurations.
 export default async function(req) {
   const appClient = createClientFromRequest(req);
   try {
     const user = await appClient.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+    if (await accountShop(db, user)) {
+      return Response.json({ error: 'This account already has a shop. Each email can have only one shop.', code: 'ONE_SHOP_PER_ACCOUNT' }, { status: 409 });
+    }
 
     const body = await req.json();
     const shopName = str(body.shop_name);
@@ -90,6 +96,7 @@ export default async function(req) {
       applicable_from: new Date().toISOString().slice(0, 10),
     });
 
+    appClient.bindTenant(shopId); // the audit entry belongs to the new shop
     await writeAudit(appClient, {
       action: 'onboard', module: 'shop', record_id: shop.id,
       new_value: { shop_name: shopName, owner: str(body.owner_name), tenant_id: shopId },

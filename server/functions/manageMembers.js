@@ -4,6 +4,7 @@ import { writeAudit } from '../shared/audit.js';
 import { str } from '../shared/utils.js';
 import { db } from '../db/database.js';
 import bcrypt from 'bcryptjs';
+import { emailInOtherShop } from '../security/shopAccess.js';
 
 const MIN_PASSWORD = 8;
 
@@ -56,6 +57,12 @@ export default async function(req) {
         { user_email: email, is_active: true }, '-created_date', 1
       );
       if (existing.length > 0) return Response.json({ error: 'User already a member' }, { status: 400 });
+      // One email = one shop.
+      if (await emailInOtherShop(db, email, ctx.tenant_id)) {
+        return Response.json({ error: 'This email already belongs to another shop. Use a different email for this person.', code: 'ONE_SHOP_PER_ACCOUNT' }, { status: 409 });
+      }
+      const platformOwner = (await db.query("SELECT 1 FROM _auth_users WHERE email = $1 AND role = 'admin'", [email])).rows.length > 0;
+      if (platformOwner) return Response.json({ error: 'This email cannot be added to a shop.' }, { status: 409 });
 
       // No email service: the admin chooses a starting password and gives it to the person.
       const password = str(body.password);

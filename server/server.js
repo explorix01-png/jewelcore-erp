@@ -16,6 +16,7 @@ import { requestLogger } from './middleware/requestLogger.js';
 import { idempotent, ensureIdempotencyTable } from './middleware/idempotency.js';
 import { ensureSecuritySchema, registerDevice, isDeviceRevoked, isSensitive, checkMaster, registerSecurityRoutes } from './security/accountSecurity.js';
 import { registerSyncRoutes, readBase, checkBaseVersion, notify } from './sync/syncRoutes.js';
+import { accountShop, SHOP_FORBIDDEN } from './security/shopAccess.js';
 
 dotenv.config();
 
@@ -147,59 +148,15 @@ app.use(async (req, res, next) => {
     }
   }
 
-  // Multi-tenant resolution & security gate
+  // Shop resolution & security gate: one account = one shop, decided by the account, never by the client.
   if (req._user) {
-    const rawTenantHeader = req.headers['x-tenant-id'] || req.headers['x-shop-id'];
-    let verifiedTenantId = null;
-
-    if (rawTenantHeader) {
-      // Validate membership in the requested shop
-      const memRes = await db.query(`
-        SELECT data FROM "ShopMembership"
-        WHERE (data->>'user_id' = $1 OR lower(data->>'user_email') = lower($2))
-          AND (data->>'tenant_id' = $3 OR data->>'shop_id' = $3)
-          AND (data->>'is_active')::boolean = true
-        LIMIT 1
-      `, [req._user.id, req._user.email || '', String(rawTenantHeader)]);
-
-      if (memRes.rows.length > 0) {
-        verifiedTenantId = String(rawTenantHeader);
-        const memRole = memRes.rows[0].data?.role;
-        if (memRole) req._user.active_shop_role = memRole;
-      } else if (req._user.role === 'admin') {
-        // Platform super-admin can access any existing shop
-        const shopRes = await db.query(`SELECT id FROM "ShopSettings" WHERE id = $1 LIMIT 1`, [String(rawTenantHeader)]);
-        if (shopRes.rows.length > 0) {
-          verifiedTenantId = String(rawTenantHeader);
-          req._user.active_shop_role = 'admin';
-        }
-      }
+    const own = await accountShop(db, req._user);
+    const requested = req.headers['x-tenant-id'] || req.headers['x-shop-id'];
+    if (requested && String(requested) !== own?.tenantId) {
+      return res.status(403).json(SHOP_FORBIDDEN);
     }
-
-    // If no tenant verified yet, fallback to user's first active membership
-    if (!verifiedTenantId) {
-      const firstMem = await db.query(`
-        SELECT data FROM "ShopMembership"
-        WHERE (data->>'user_id' = $1 OR lower(data->>'user_email') = lower($2))
-          AND (data->>'is_active')::boolean = true
-        ORDER BY created_date ASC
-        LIMIT 1
-      `, [req._user.id, req._user.email || '']);
-
-      if (firstMem.rows.length > 0) {
-        verifiedTenantId = firstMem.rows[0].data?.tenant_id || firstMem.rows[0].data?.shop_id;
-        const memRole = firstMem.rows[0].data?.role;
-        if (memRole) req._user.active_shop_role = memRole;
-      } else if (req._user.role === 'admin') {
-        const firstShop = await db.query(`SELECT id FROM "ShopSettings" ORDER BY created_date ASC LIMIT 1`);
-        if (firstShop.rows.length > 0) {
-          verifiedTenantId = firstShop.rows[0].id;
-          req._user.active_shop_role = 'admin';
-        }
-      }
-    }
-
-    req._tenantId = verifiedTenantId ? String(verifiedTenantId) : null;
+    req._tenantId = own ? own.tenantId : null;
+    if (own) req._user.active_shop_role = own.role;
   }
   next();
 });
@@ -379,88 +336,27 @@ app.post('/api/auth/logout', (req, res) => {
   return res.json({ success: true });
 });
 
-// Multi-tenant shop listing & switching
+// Kept for apps installed before single-shop accounts: they only ever get the account's own shop.
 app.get('/api/auth/my-shops', async (req, res) => {
   if (!req._user) return res.status(401).json({ error: 'Unauthorized' });
   try {
-    const memRes = await db.query(`
-      SELECT data FROM "ShopMembership"
-      WHERE (data->>'user_id' = $1 OR lower(data->>'user_email') = lower($2))
-        AND (data->>'is_active')::boolean = true
-      ORDER BY created_date ASC
-    `, [req._user.id, req._user.email || '']);
-
-    const shops = [];
-    const seen = new Set();
-    for (const row of memRes.rows) {
-      const sId = row.data?.tenant_id || row.data?.shop_id;
-      if (!sId || seen.has(sId)) continue;
-      seen.add(sId);
-      const shopRes = await db.query('SELECT data FROM "ShopSettings" WHERE id = $1 LIMIT 1', [sId]);
-      if (shopRes.rows.length > 0) {
-        shops.push({
-          id: sId,
-          shop_name: shopRes.rows[0].data?.shop_name || row.data?.shop_name,
-          role: row.data?.role || 'staff',
-          status: row.data?.status || 'active',
-          logo_url: shopRes.rows[0].data?.logo_url || ''
-        });
-      }
-    }
-
-    if (req._user.role === 'admin' && shops.length === 0) {
-      const allShops = await db.query('SELECT id, data FROM "ShopSettings"');
-      for (const s of allShops.rows) {
-        shops.push({
-          id: s.id,
-          shop_name: s.data?.shop_name,
-          role: 'admin',
-          status: 'active',
-          logo_url: s.data?.logo_url || ''
-        });
-      }
-    }
-
-    return res.json({ success: true, shops, active_tenant_id: req._tenantId });
+    if (!req._tenantId) return res.json({ success: true, shops: [], active_tenant_id: null });
+    const shopRes = await db.query('SELECT data FROM "ShopSettings" WHERE id = $1 LIMIT 1', [req._tenantId]);
+    const d = shopRes.rows[0]?.data || {};
+    return res.json({
+      success: true,
+      shops: [{ id: req._tenantId, shop_name: d.shop_name || '', role: req._user.active_shop_role || 'staff', status: 'active', logo_url: d.logo_url || '' }],
+      active_tenant_id: req._tenantId,
+    });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }
 });
 
-app.post('/api/auth/switch-shop', async (req, res) => {
+app.post('/api/auth/switch-shop', (req, res) => {
   if (!req._user) return res.status(401).json({ error: 'Unauthorized' });
-  const { shop_id } = req.body;
-  if (!shop_id) return res.status(400).json({ error: 'shop_id is required' });
-
-  try {
-    // Verify user has active membership in this shop
-    const memRes = await db.query(`
-      SELECT data FROM "ShopMembership"
-      WHERE (data->>'user_id' = $1 OR lower(data->>'user_email') = lower($2))
-        AND (data->>'tenant_id' = $3 OR data->>'shop_id' = $3)
-        AND (data->>'is_active')::boolean = true
-      LIMIT 1
-    `, [req._user.id, req._user.email || '', String(shop_id)]);
-
-    if (memRes.rows.length === 0 && req._user.role !== 'admin') {
-      return res.status(403).json({ error: 'You do not have access to this shop' });
-    }
-
-    const shopRes = await db.query('SELECT data FROM "ShopSettings" WHERE id = $1 LIMIT 1', [String(shop_id)]);
-    if (shopRes.rows.length === 0) {
-      return res.status(404).json({ error: 'Shop not found' });
-    }
-
-    const activeRole = memRes.rows[0]?.data?.role || (req._user.role === 'admin' ? 'admin' : 'staff');
-    return res.json({
-      success: true,
-      shop_id: String(shop_id),
-      shop_name: shopRes.rows[0].data?.shop_name,
-      role: activeRole
-    });
-  } catch (error) {
-    return res.status(500).json({ error: error.message });
-  }
+  if (!req._tenantId || String(req.body?.shop_id || '') !== req._tenantId) return res.status(403).json(SHOP_FORBIDDEN);
+  return res.json({ success: true, shop_id: req._tenantId, role: req._user.active_shop_role || 'staff' });
 });
 
 // -------------------------------------------------------------
@@ -491,9 +387,8 @@ app.get('/api/apps/public/prod/public-settings/by-id/:id', (req, res) => {
 // Entity authentication & multi-tenant isolation middleware
 // Only the app's own entity tables are reachable; internal tables (_auth_users, _migrations) never are.
 const API_ENTITIES = new Set(ENTITY_TABLES);
-const isPlatformAdmin = (req) => req._user?.role === 'admin';
 const shopRole = (req) => req._user?.active_shop_role || req._user?.role;
-// Fields of the User record that only the platform owner may change.
+// Fields of the User record nobody may change through the entity API.
 const PROTECTED_USER_FIELDS = ['id', 'email', 'role', 'active_shop_role'];
 
 const requireEntityAuth = (req, res, next) => {
@@ -501,6 +396,12 @@ const requireEntityAuth = (req, res, next) => {
     return res.status(401).json({ error: 'Unauthorized: Authentication required' });
   }
   const { entity } = req.params;
+  // Memberships decide which shop an account belongs to: they change only through onboardShop / manageMembers
+  // (which keep one email = one shop), never through the generic entity API. Reading (list/get/filter) is fine.
+  const isRead = req.method === 'GET' || (req.method === 'POST' && req.path.endsWith('/filter'));
+  if (entity === 'ShopMembership' && !isRead) {
+    return res.status(403).json({ error: 'Shop members are managed in Admin Control.' });
+  }
   if (!API_ENTITIES.has(entity)) {
     return res.status(404).json({ error: 'Not found' });
   }
@@ -511,9 +412,9 @@ const requireEntityAuth = (req, res, next) => {
   next();
 };
 
-// User records: everyone may read/update their own (minus role fields); only the platform owner may touch others.
+// User records: every account may read/update only its own (minus role fields). No role sees other shops' users.
 function userRecordGuard(req, res, next) {
-  if (req.params.entity !== 'User' || isPlatformAdmin(req)) return next();
+  if (req.params.entity !== 'User') return next();
   const method = req.method;
   if (method === 'GET') return next(); // list/get are narrowed to the caller inside the handlers
   if (method === 'PUT' && req.params.id === req._user.id) {
@@ -543,7 +444,7 @@ app.get('/api/entities/:entity', requireEntityAuth, userRecordGuard, async (req,
   try {
     const { entity } = req.params;
     const { sort = '-created_date', limit = 100 } = req.query;
-    if (entity === 'User' && req._user.role !== 'admin') {
+    if (entity === 'User') {
       const user = await entityService.get('User', req._user.id);
       return res.json(user ? [user] : []);
     }
@@ -559,7 +460,7 @@ app.post('/api/entities/:entity/filter', requireEntityAuth, userRecordGuard, asy
   try {
     const { entity } = req.params;
     const { query = {}, sort = '-created_date', limit = 100 } = req.body;
-    if (entity === 'User' && req._user.role !== 'admin') {
+    if (entity === 'User') {
       const user = await entityService.get('User', req._user.id);
       return res.json(user ? [user] : []);
     }
@@ -574,7 +475,7 @@ app.post('/api/entities/:entity/filter', requireEntityAuth, userRecordGuard, asy
 app.get('/api/entities/:entity/:id', requireEntityAuth, userRecordGuard, async (req, res) => {
   try {
     const { entity, id } = req.params;
-    if (entity === 'User' && req._user.role !== 'admin' && id !== req._user.id) {
+    if (entity === 'User' && id !== req._user.id) {
       return res.status(403).json({ error: 'Forbidden: You can only view your own profile' });
     }
     const svc = getScopedService(req, entity);

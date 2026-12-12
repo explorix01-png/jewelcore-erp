@@ -17,7 +17,8 @@ Self-hosted, no third-party backend platform. Production runs on MilesWeb (Node.
 ## Rules
 
 - Every tenant-scoped read/write goes through `entityService.forTenant(...)` or `createClientFromRequest(req)`; never query entity tables without the tenant filter.
-- Roles never come from the request body. The first account on a fresh database is the platform owner.
+- One email = one shop. The shop is decided by the signed-in account (`server/security/shopAccess.js`), never by the client: a different `x-tenant-id` gets 403 `SHOP_FORBIDDEN`, for every role. No shop lists, no switching. Memberships change only through `onboardShop` / `manageMembers`.
+- Roles never come from the request body. The first account on a fresh database is the platform owner; it has no access to any shop but its own.
 - Bills are created only through `finalizeBill` (idempotent by `operation_id`), never by direct entity writes.
 - Do not change the purchase module (`finalizePurchase`, `src/components/purchase/*`) without the owner's go-ahead.
 - Sensitive actions (list in `server/security/accountSecurity.js`, `SENSITIVE`) need the acting user's master password (header `x-master-password`, 428 otherwise); the client prompts via `src/lib/masterPrompt.js`.
@@ -30,6 +31,7 @@ Self-hosted, no third-party backend platform. Production runs on MilesWeb (Node.
 npm run build
 npm run test:security
 npm run test:account
+npm run test:isolation
 npm run test:offline-e2e   # after npm run build
 npm run test:multitenancy
 npm run test:backend

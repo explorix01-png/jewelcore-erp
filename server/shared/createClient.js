@@ -123,13 +123,24 @@ export async function extractDataFromUploadedFile({ file_url, json_schema }) {
   return rows;
 }
 
+// Stand-in data service for an account that has no shop: every read and write is refused.
+const NO_SHOP_SERVICE = new Proxy({}, {
+  get: (_t, prop) => (prop === 'then' ? undefined : async () => {
+    const e = new Error('This account has no shop yet.');
+    e.status = 403;
+    throw e;
+  }),
+});
+
 export function createClientFromRequest(req, options = {}) {
   const user = getUserFromRequest(req);
   const requestedTenantId = options.tenantId || req._tenantId || null;
 
   const tenantId = requestedTenantId ? String(requestedTenantId) : null;
   const baseService = options.txClient ? entityService.withTx(options.txClient) : (options.entityService || entityService);
-  const scopedService = tenantId ? baseService.forTenant(tenantId) : baseService;
+  // No shop → no data. Only callers that look a record up by its own secret (the public bill link) may read
+  // across shops, and they must ask for it explicitly.
+  const scopedService = tenantId ? baseService.forTenant(tenantId) : (options.allowGlobal ? baseService : NO_SHOP_SERVICE);
   const entities = createEntitiesProxy(scopedService);
 
   const client = {

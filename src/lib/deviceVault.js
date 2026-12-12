@@ -102,7 +102,11 @@ export async function openVaultAfterLogin(user, password) {
   // Another user's (or unreadable) data on this device: start clean. A device that was signed in before
   // encryption existed keeps its copy (and unsynced changes) only for the same user.
   const legacyUser = localStorage.getItem(LEGACY_USER);
-  if (v || (legacyUser && legacyUser !== user.id)) await wipe();
+  if (v || (legacyUser && legacyUser !== user.id)) {
+    await wipe();
+    localStorage.removeItem("active_shop_id");
+    localStorage.removeItem("active_tenant_id");
+  }
   localStorage.removeItem(LEGACY_USER);
   const key = await newDataKey();
   await writeVault({
